@@ -1,7 +1,6 @@
 # Bộ tài liệu nghiên cứu thuật toán và thiết kế game
 
-Tổng hợp nghiên cứu 2026-12-02 → 2026-12-04. Chỉ chuẩn bị file local — **chưa đẩy lên GitHub**.
-Lý do: repo `nhankotu/pixelfx_nhankotu` hiện chưa cấp quyền ghi cho Muse (lần push trước lỗi 403), cần user thêm repo vào GitHub App rồi mới đẩy được.
+Tổng hợp nghiên cứu 2026-12-02 → 2026-12-04. Đã đẩy lên GitHub ngày 2026-12-04: repo `nhankotu/pixelfx_nhankotu`, nhánh `main`, thư mục `tai-lieu-github/`.
 
 ## 3 project tách riêng — đừng lẫn
 
