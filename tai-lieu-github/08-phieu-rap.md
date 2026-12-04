@@ -6,10 +6,10 @@ Nguyên tắc của phiếu này: **chưa chốt gì thì để trống, đừng
 
 | # | Câu hỏi | Lựa chọn của user | Vì sao chọn vậy? |
 |---|---|---|---|
-| 1 | Làm game nào trước: thủ căn cứ + bài, puzzle flow/sort, hay war nhiều người chơi? | | |
+| 1 | Làm game nào trước: thủ căn cứ + bài, puzzle flow/sort, hay war nhiều người chơi? | Thủ căn cứ màn hình ngang 16:9 + Hệ bài (`goal_44e54aba8933`) | Đã có luật v1, simulator và 244 VFX `pixelfx` khớp nhất (chốt 2026-12-04) |
 | 2 | Ván dài bao lâu? (2–3 phút / 5–15 phút / 10–30 phút / vài giờ / theo mùa 7–50 ngày) | | |
 | 3 | Real-time hay theo lượt? | | |
-| 4 | Nền tảng? (mobile / PC / web) | | |
+| 4 | Nền tảng? (mobile / PC / web) | Web (PC & mobile trên trình duyệt) | Chơi thử ngay không cần cài đặt (chốt 2026-12-04) |
 | 5 | Core 1 câu: người chơi làm gì trong 1 phút đầu? | | |
 | 6 | Điểm khác nhìn thấy trong 3 giây là gì? (không phải "chiếm vùng" / "thủ căn cứ") | | |
 | 7 | Người yếu có đường sống nào? | | |
@@ -18,12 +18,12 @@ Nguyên tắc của phiếu này: **chưa chốt gì thì để trống, đừng
 
 | # | Câu hỏi | Lựa chọn của user | Vì sao chọn vậy? |
 |---|---|---|---|
-| 8 | Prototype bằng Pyxel trước, hay làm thẳng bằng Godot? | | |
-| 9 | Làm lớp cận chiến + địch nhiều vai trước (lớp A + C), hay thêm luôn súng + kỹ năng (lớp B) ngay từ đầu? | | |
-| 10 | Giữ chủ đề khủng long, hay đổi sang kiến / chủ đề khác? | | |
-| 11 | Deck 20 lá có giữ nguyên không, hay tăng lên 25 lá? | | |
-| 12 | Tay tối đa 7 lá có hợp không, hay giảm xuống 5 lá cho căng hơn? | | |
-| 13 | Bài VIP: cho mua trực tiếp ở shop từ đợt 6 (giá 400 xu, như bảng giá file 06), hay chỉ merge mới có? — File luật gốc có 2 chỗ ghi mâu thuẫn nhau, cần chốt 1 đáp án | | |
+| 8 | Prototype bằng Pyxel trước, hay làm thẳng bằng Godot? | Web HTML5 / TypeScript + Canvas (`esbuild`) | Dùng thẳng code `pixelfx` trong repo, không cần export sheet (chốt 2026-12-04) |
+| 9 | Làm lớp cận chiến + địch nhiều vai trước (lớp A + C), hay thêm luôn súng + kỹ năng (lớp B) ngay từ đầu? | Gộp thống nhất từ đầu: Hệ bài (4 deck chuyên, tiền `xu`) + Cận chiến/Súng + 4 loài địch + 20 màn đầu | Giữ 1 loại tiền duy nhất `xu`, khớp hệ bài ngay từ MVP (chốt 2026-12-04) |
+| 10 | Giữ chủ đề khủng long, hay đổi sang kiến / chủ đề khác? | Giữ chủ đề Khủng long 4 loài (`Raptor`, `T-Rex`, `Pterodactyl`, `Ankylosaurus`) | Khớp trực tiếp file `05` (chốt 2026-12-04) |
+| 11 | Deck 20 lá có giữ nguyên không, hay tăng lên 25 lá? | Giữ nguyên Deck `20` lá | Gọn, dễ tính xác suất rút bài (chốt 2026-12-04) |
+| 12 | Tay tối đa 7 lá có hợp không, hay giảm xuống 5 lá cho căng hơn? | Giữ nguyên tay tối đa `7` lá (rút tới `5` lá đầu turn) | Đủ chỗ giữ bài chờ Merge 2→1 (chốt 2026-12-04) |
+| 13 | Bài VIP: cho mua trực tiếp ở shop từ đợt 6 (giá 400 xu, như bảng giá file 06), hay chỉ merge mới có? — File luật gốc có 2 chỗ ghi mâu thuẫn nhau, cần chốt 1 đáp án | Chỉ Merge 2 lá Sử thi / Nhiệm vụ mở khóa (không bán ở shop) | A/B simulator 1.000 trận cho thấy win rate tương đương (`27,0%` vs `27,6%`); ưu tiên chiều sâu thuật toán (chốt 2026-12-04) |
 | 14 | Nhiệm vụ mở bài "Rồng lửa" (thắng 1 màn lần đầu) có quá khó không? | | |
 | 15 | 4 deck chuyên ở file 06 mục 1 (Vũ khí / Phép / Quân lính / Phòng thủ) có giữ nguyên không, hay gộp / đổi tên? | | |
 | 16 | Chỉnh cân bằng vòng 2 theo hướng nào: giảm sức mạnh shop, tăng máu địch đợt 9–10, hay giảm hệ số VIP từ 3,5 xuống 3,0? (xem file 07 mục 5) | | |
@@ -51,8 +51,8 @@ Nguyên tắc của phiếu này: **chưa chốt gì thì để trống, đừng
 
 | # | Câu hỏi | Lựa chọn của user | Vì sao chọn vậy? |
 |---|---|---|---|
-| 26 | Làm 2D top-down trước, hay nhảy thẳng sang 2.5D isometric? | | |
-| 27 | Prototype bằng Pyxel / Godot / Unity? | | |
+| 26 | Làm 2D top-down trước, hay nhảy thẳng sang 2.5D isometric? | 2D màn hình ngang `320×180` (side-view) trước | Chỉ xét nâng cấp 2.5D sau khi vòng lặp 2D đạt KPI (chốt 2026-12-04) |
+| 27 | Prototype bằng Pyxel / Godot / Unity? | Web HTML5 / TypeScript + Canvas (`esbuild`) | Dùng thẳng `pixelfx` trong repo (chốt 2026-12-04) |
 
 ## 6. Kiểm tra cuối trước khi chốt 1 bản ráp
 
@@ -64,5 +64,5 @@ Trả lời được cả 3 câu này thì bản ráp mới đủ chắc để �
 
 ## 7. Việc tiếp theo (đã được user nhắc, chưa làm trong bộ này)
 
-- Thiết kế 20 màn đầu của game chơi thử (cơ chế chơi thử trước) — user yêu cầu ngày 2026-12-04, sau khi bộ tài liệu này xong. Thiết kế 20 màn phải theo nguyên tắc tập trung lĩnh vực ở README: mỗi nhóm màn chỉ 1 lĩnh vực chính + tối đa 1 lĩnh vực phụ, đừng nhét tất cả vào 20 màn đầu.
-- Đẩy bộ tài liệu này lên GitHub — chờ user thêm repo vào GitHub App (repo `pixelfx_nhankotu` hiện chưa có quyền ghi, push trước đó lỗi 403). Chưa quyết định đẩy vào repo nào: repo pixelfx hiện tại là repo hiệu ứng, không phải repo tài liệu — cần user chốt repo đích trước khi đẩy.
+- Đã lập bản kế hoạch game đầy đủ + thiết kế 20 màn đầu tại `tai-lieu-github/09-ke-hoach-game-day-du.md` (ngày 2026-12-04, chờ user duyệt để bắt đầu Milestone 1).
+- Đẩy bộ tài liệu & skills lên GitHub (`nhankotu/pixelfx_nhankotu`) khi user sẵn sàng commit/push.

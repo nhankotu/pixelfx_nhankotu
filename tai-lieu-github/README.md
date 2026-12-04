@@ -34,17 +34,18 @@ Tổng hợp nghiên cứu 2026-12-02 → 2026-12-04. Đã đẩy lên GitHub ng
 | `06-he-bai.md` | Luật hệ bài đầy đủ: tỷ lệ, giá VIP, merge, năng lượng, nhiệm vụ, lính | `he-bai-thu-can-cu-2026-12-04.md` |
 | `07-thuat-toan-can-bang.md` | Công thức sức mạnh, thời gian win, kết quả mô phỏng thật | `he-bai-thu-can-cu-2026-12-04.md`, `can-bang-bai-simulator.py` |
 | `08-phieu-rap.md` | Câu hỏi cần user chốt — chưa chốt thì để trống, không bịa | Tất cả các file trên |
+| `09-ke-hoach-game-day-du.md` | Kế hoạch game đầy đủ (Thủ căn cứ + Hệ bài, Web TS + Canvas, 24 lá, 20 màn, M0–M5) | Tổng hợp từ quyết định user chốt 2026-12-04 |
 
 ## Cách đọc
 
 - Muốn hiểu **vì sao làm game kiểu này**: đọc 01 trước.
 - Muốn ráp **game war**: đọc 01 → 02 → 08.
-- Muốn ráp **game thủ căn cứ + bài**: đọc 01 → 05 → 06 → 07 → 08.
+- Muốn ráp **game thủ căn cứ + bài**: đọc 01 → 05 → 06 → 07 → 08 → 09.
 - Muốn ráp **puzzle flow/sort**: đọc 01 → 03 → 08.
 - Muốn làm **đồ họa pixel**: đọc 04.
 
 ## Trạng thái (2026-12-04)
 
-- Đã xong: nghiên cứu, luật bài v1, simulator v1, prototype dino trên giấy.
-- Chưa xong: số cân bằng chưa đạt mục tiêu (xem file 07), chưa chốt engine (Pyxel / Godot / Unity), chưa chốt 2D top-down hay 2.5D isometric, chưa chốt deck 20 hay 25 lá, chưa thiết kế 20 màn đầu.
+- Đã xong: đồng bộ đủ 313 file `pixelfx`, dựng `AGENTS.md` + 2 skill (`game-balance-sim`, `pixel-art-assets`), chốt 5 quyết định xương sống ở `08-phieu-rap.md` (Thủ căn cứ + Hệ bài, Web HTML5/TS + Canvas, 2D `320×180` Khủng long 4 loài, gộp MVP tiền `xu`, Deck `20`/tay `7`/VIP chỉ Merge hoặc Nhiệm vụ), và lập kế hoạch tổng thể + 20 màn đầu tại `09-ke-hoach-game-day-du.md`.
+- Chưa xong: duyệt bản kế hoạch `09`, sửa simulator vòng 2 đạt đủ 4 KPI (Milestone 1), code prototype chơi được (Milestone 2–5), và chốt các mục còn trống còn lại ở `08-phieu-rap.md`.
 - File gốc đầy đủ vẫn nằm ở `../tham-khao/` và `../../../game-war-nhi-u-ng-i-ch-i/files/`. Bộ này chỉ tổng hợp ý chính, không thay thế file gốc.

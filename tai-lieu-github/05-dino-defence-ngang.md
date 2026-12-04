@@ -75,4 +75,4 @@ Lưu ý: số tiền / giá ở file này là của **prototype dino** (lon). H�
 
 ## 8. Hiệu ứng pixel lấy từ kho đã có
 
-Dùng pixelfx: đạn `projectiles/bullet-tracer`, chém `melee/sword-slash`, combo `moves/sword-combo`, nổ khi hạ T-Rex `explosions/big-explosion`, chí mạng `impacts/critical-hit`, đóng băng `ice/frost-nova`, nhặt lon `pickups/coin-spin`. Xuất sheet rồi dùng trong Pyxel / Godot, không cần vẽ hiệu ứng tay.
+Dùng pixelfx: đạn `projectiles/bullet-tracer`, chém `melee/sword-slash`, combo `moves/sword-combo`, nổ khi hạ T-Rex `explosions/big-explosion`, chí mạng `impacts/crit-hit`, đóng băng `ice/frost-nova`, nhặt lon `pickups/coin-spin`. Xuất sheet rồi dùng trong Pyxel / Godot, không cần vẽ hiệu ứng tay.

@@ -57,7 +57,7 @@ Gốc: Army Defence Dino Shoot + deckbuilder + merge bài. Màn hình ngang 16:9
 | 1 | Thường | Rút / mua thường | x1,0 |
 | 2 | Hiếm | Rút hiếm, hoặc merge 2 lá Thường giống nhau | x1,6 |
 | 3 | Sử thi | Rút sử thi, hoặc merge 2 lá Hiếm giống nhau | x2,5 |
-| 4 | VIP | Merge 2 lá Sử thi giống nhau; shop chỉ bán từ đợt 6 (xem 5.3) | x3,5 |
+| 4 | VIP | Merge 2 lá Sử thi giống nhau, hoặc Nhiệm vụ mở khóa (không bán ở shop) | x3,5 |
 
 Merge: **2 lá giống nhau, cùng cấp → 1 lá cấp cao hơn, giữ nguyên tên + hệ.** Không merge khác tên, khác hệ.
 Lưu ý: hệ số VIP bản nháp đầu là x4,0, đã giảm xuống x3,5 vì mô phỏng cho thấy VIP thắng quá dễ (xem file 07).
@@ -68,29 +68,29 @@ Lưu ý: hệ số VIP bản nháp đầu là x4,0, đã giảm xuống x3,5 vì
 
 | Độ hiếm | Tỷ lệ |
 |---|---|
-| Thường | 60% |
-| Hiếm | 28% |
+| Thường | 61% |
+| Hiếm | 29% |
 | Sử thi | 10% |
-| VIP | 2% (chỉ xuất hiện ở shop từ đợt 6 trở đi) |
+| VIP | 0% (chỉ có qua Merge 2 lá Sử thi hoặc Nhiệm vụ) |
 
 **Thưởng qua đợt (rút 1 lá miễn phí):** Thường 70% / Hiếm 25% / Sử thi 5% / VIP 0% (không tặng VIP).
 
-**Gói bài mua bằng xu (1 gói = 3 lá, giá 100 xu):** tỷ lệ như shop, có bảo hiểm pity — mở 10 gói mà chưa ra Sử thi thì gói thứ 10 chắc chắn có 1 lá Sử thi.
+**Gói bài mua bằng xu (1 gói = 3 lá, giá 100 xu):** tỷ lệ như shop (61% / 29% / 10%), có bảo hiểm pity — mở 10 gói mà chưa ra Sử thi thì gói thứ 10 chắc chắn có 1 lá Sử thi.
 
 **Rút trong deck khi đánh:** không có tỷ lệ riêng — rút ngẫu nhiên từ deck 20 lá của người chơi. Deck càng nhiều lá mạnh thì xác suất rút được bài mạnh càng cao.
 
-### 5.3 Giá mua — bài VIP giá đắt hơn bài thường rất nhiều (user chốt 2026-12-04)
+### 5.3 Giá mua — bài VIP không bán ở shop (user chốt 2026-12-04)
 
 | Cấp | Giá mua ở shop | Giá bán lại | Gấp bao nhiêu lần bài Thường |
 |---|---|---|---|
 | Thường | **30 xu** | 10 xu | x1 |
 | Hiếm | **70 xu** | 25 xu | ~x2,3 |
 | Sử thi | **150 xu** | 60 xu | x5 |
-| VIP | **400 xu** (chỉ từ đợt 6) | 150 xu | **~x13,3** |
+| VIP | **Không bán ở shop (chỉ Merge / Nhiệm vụ)** | 150 xu | — |
 
-- VIP đắt nhất vì mạnh nhất (x3,5) và hiếm nhất (chỉ 2% ở shop, 0% ở thưởng qua đợt).
+- VIP mạnh nhất (`x3,5`) và không mua trực tiếp được bằng xu — người chơi phải tích lũy để **Merge 2 lá Sử thi** hoặc hoàn thành **Nhiệm vụ mở khóa**.
 - Đổi bài: lần đổi đầu tiên mỗi đợt miễn phí, từ lần thứ 2 tốn 10 xu, lần thứ 3 tốn 20 xu, tăng dần +10 xu mỗi lần. Tránh đổi vô hạn để "lọc" ra bài ngon.
-- Mâu thuẫn cần user chốt (ghi rõ, không tự quyết): file luật gốc mục 4.1 ghi "VIP không bán trực tiếp ở shop thường", nhưng mục 4.2 và 4.3 lại ghi shop bán VIP từ đợt 6 với giá 400 xu. Bộ tài liệu này lấy theo **bảng giá đã chốt (VIP 400 xu, bán từ đợt 6)**. Nếu user muốn VIP chỉ merge mới có thì sửa bảng này ở vòng sau.
+- **Đã chốt 2026-12-04:** VIP chỉ có qua Merge 2 lá Sử thi giống nhau hoặc Nhiệm vụ mở khóa, không bán trực tiếp ở shop.
 
 ## 6. Bài nạp năng lượng — bài mạnh phải chờ
 
