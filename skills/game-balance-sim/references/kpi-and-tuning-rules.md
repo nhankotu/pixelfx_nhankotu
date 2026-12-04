@@ -7,14 +7,14 @@ Sức mạnh lá = (Sát thương × Tốc độ) × Hệ số cấp × Hệ s�
               / (Năng lượng tốn + Thời gian nạp + 1)
 ```
 
-| Cấp | Hệ số (`v1`) | Năng lượng tốn | Nạp | Tỷ lệ shop (đợt 6+) | Thưởng qua đợt | Giá mua / bán (`xu`) |
+| Cấp | Hệ số (`v1`) | Năng lượng tốn | Nạp | Tỷ lệ shop (đã chốt) | Thưởng qua đợt | Giá mua / bán (`xu`) |
 |---|---:|---:|---:|---:|---:|---|
-| Thường | `x1.0` | `1` | `0` | `60%` | `70%` | `30 / 10` |
-| Hiếm | `x1.6` | `2` | `0` | `28%` | `25%` | `70 / 25` |
+| Thường | `x1.0` | `1` | `0` | `61%` | `70%` | `30 / 10` |
+| Hiếm | `x1.6` | `2` | `0` | `29%` | `25%` | `70 / 25` |
 | Sử thi | `x2.5` | `3` | `0` (phép lớn `1`) | `10%` | `5%` | `150 / 60` |
-| VIP | `x3.5` | `4` | `2` | `2%` (chỉ từ đợt 6*) | `0%` | `400 / 150` |
+| VIP | `x3.5` | `4` | `3` *(V2)* | `0%` *(chỉ Merge / NV)* | `0%` | `Không bán ở shop / 150` |
 
-*\*Ghi chú mở ở `08-phieu-rap.md` câu #13: chưa chốt giữa "bán VIP từ đợt 6" và "chỉ merge mới có" — dùng cờ `--vip-shop` / `--no-vip-shop` để chạy đối chiếu A/B.*
+*Đã chốt 2026-12-04 (`08-phieu-rap.md #13`): VIP chỉ có từ Merge 2 lá Sử thi hoặc Nhiệm vụ mở khóa (dùng `--vip-shop` khi cần test A/B). Mô hình V2 sử dụng mô phỏng địch rời rạc `dt = 0.25s`, Merge 2→1 thật trên tay và cơ chế áp chế tuyến đầu (`1–2` NL) vs bùng nổ VIP.*
 
 - **Combo hệ:** đánh `>= 2` lá cùng hệ (Lửa / Băng / Sét) trong cùng 1 lĩnh vực ở cùng 1 turn → `+25%` sát thương hệ đó (`combo_mult = 1.25`).
 - **Tài nguyên trận (`v1`):** máu căn cứ `600`, địch đi tới căn cứ mất `15s`, kỹ sư hồi `+20` máu căn cứ sau mỗi đợt, DPS lính mặc định `+12`, hồi `3` năng lượng/turn (tối đa `10`).

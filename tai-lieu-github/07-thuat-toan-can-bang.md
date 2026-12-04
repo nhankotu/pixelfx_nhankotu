@@ -81,3 +81,23 @@ Tỷ lệ rút shop qua 10.000 lần mô phỏng: Thường ~60% / Hiếm ~28% /
 ## 7. Áp dụng cho puzzle flow/sort (xem file 03)
 
 Cùng 1 quy trình, khác công cụ đo: solver BFS cho độ dài lời giải ngắn nhất, sinh ngược từ trạng thái đã giải xong để màn luôn giải được, đo thêm dead-end rate, số màu phải nhớ cùng lúc, buffer pressure, số lớp chôn. 1 màn không giải được thì đừng đưa cho người chơi.
+
+## 8. Kết quả mô phỏng Vòng 2 (`2026-12-04`, đã đạt 4/4 KPI)
+
+File chạy: `skills/game-balance-sim/scripts/can-bang-bai-simulator.py` (V2).
+Các nâng cấp mô hình so với v1:
+- Áp dụng luật đã chốt `2026-12-04`: shop `61% / 29% / 10% / 0%` VIP (`--no-vip-shop`), VIP có từ Merge `2→1` trên tay hoặc Nhiệm vụ mở khóa.
+- Bỏ "vách đá 15s": mô phỏng từng con địch rời rạc tại `dt = 0.25s`, áp dụng biến thiên áp lực màn chơi (`0.58–1.72`), bài `1–2` NL làm chậm địch mặt đất tối đa `16%`, lá VIP nạp `3` đợt (`--vip-recharge 3`, `--early-hp-mult 0.56`, `--late-hp-mult 1.06`, `--ally-dps 2.5`).
+
+Lệnh tái lập:
+```bash
+python skills/game-balance-sim/scripts/can-bang-bai-simulator.py --runs 1000 --seed 42
+python skills/game-balance-sim/scripts/can-bang-bai-simulator.py --runs 1000 --seed 99
+```
+
+| Seed (`1.000` trận/deck) | Yếu (`20–30%`) | Trung bình (`45–55%`) | VIP (`70–80%`) | Tốc độ VIP/Yếu (`>= 2.0x`) | Thua do xui (`< 15%`) | Lá OP/Chết |
+|---|---|---|---|---|---|---|
+| `--seed 42` | `22.9%` (`179.6s`) | `47.7%` (`142.3s`) | `74.4%` (`88.0s`) | **`2.04x`** (`PASS`) | `0.0–0.1%` (`PASS`) | `0` (`PASS`) |
+| `--seed 99` | `24.1%` (`180.2s`) | `46.9%` (`141.8s`) | `76.4%` (`88.6s`) | **`2.03x`** (`PASS`) | `0.0–0.2%` (`PASS`) | `0` (`PASS`) |
+
+Tỷ lệ rút shop qua `10.000` lần kiểm tra: `Thường 61.15% / Hiếm 29.01% / Sử thi 9.84% / VIP 0%` (seed 42). Bộ số liệu V2 này được đưa trực tiếp vào lõi game `game/src/sim/` để tiếp tục kiểm chứng qua playtest thật ở Milestone 5.

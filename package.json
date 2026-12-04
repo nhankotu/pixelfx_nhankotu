@@ -15,7 +15,9 @@
   "scripts": {
     "render": "node tools/render.mjs",
     "check": "node tools/check.mjs",
-    "gallery": "node tools/serve.mjs"
+    "gallery": "node tools/serve.mjs",
+    "test:sim": "node --test game/tests/sim.test.ts",
+    "sim:balance": "python skills/game-balance-sim/scripts/can-bang-bai-simulator.py --runs 1000 --seed 42"
   },
   "devDependencies": {
     "esbuild": "^0.25.10"

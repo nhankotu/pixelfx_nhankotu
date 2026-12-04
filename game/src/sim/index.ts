@@ -1,0 +1,80 @@
+export { SeededRng } from "./rng.ts";
+export * from "./types.ts";
+export {
+  CARD_CATALOG,
+  NEXT_TIER,
+  TIER_COSTS_XU,
+  TIER_MULTIPLIER,
+  TIER_ORDER,
+  TIER_SELL_REFUND_XU,
+  buildStarterDeck,
+  cardCombatDps,
+  cardRating,
+  getCardDef,
+  validateCardCatalog,
+  validateDeck,
+} from "./cards.ts";
+export {
+  ELEMENTAL_COMBO_BONUS,
+  ENERGY_PER_TURN,
+  HAND_DRAW_TARGET,
+  MAX_ALLIES,
+  MAX_ENERGY,
+  MAX_HAND_SIZE,
+  canMerge,
+  canPlayCard,
+  findMergeablePairs,
+  getAllCardIdsForDomain,
+  mergeCardsInHand,
+  playCard,
+  startWaveHand,
+} from "./deck.ts";
+export {
+  ALLY_HIRE_COST_XU,
+  SHOP_ODDS,
+  WALL_REPAIR_AMOUNT,
+  WALL_REPAIR_COST_XU,
+  WAVE_FREE_REWARD_ODDS,
+  buyShopCard,
+  getRerollCostXu,
+  hireAlly,
+  openCardPack,
+  repairWall,
+  rerollShop,
+  rollShopOffers,
+  rollTierFromOdds,
+  sellCard,
+} from "./shop.ts";
+export {
+  BASE_SHOOT_RANGE,
+  BASE_X,
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
+  ENEMY_BASE_STATS,
+  HERO_MAX_X,
+  HERO_MIN_X,
+  HERO_MOVE_SPEED,
+  MELEE_COOLDOWN_S,
+  MELEE_REACH_PX,
+  SWEEP_KNOCKBACK_PX,
+  TREX_WINDUP_S,
+  WALL_X,
+  makeEnemyBlueprint,
+  performHeroMelee,
+  stepCombat,
+} from "./combat.ts";
+export {
+  LEVELS,
+  createInitialQuests,
+  getLevel,
+  getUnlockedDomainsForLevel,
+  previewWave,
+} from "./levels.ts";
+export {
+  createMatch,
+  dispatchAction,
+  runHeadlessBotMatch,
+  startWave,
+  stepMatch,
+} from "./engine.ts";
+export type { CreateMatchOptions } from "./engine.ts";
