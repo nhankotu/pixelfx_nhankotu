@@ -2,14 +2,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CARD_CATALOG,
+  CARD_SELECT_TIME_SCALE,
+  EMERGENCY_ENERGY_BONUS,
+  EMERGENCY_HP_RATIO,
   LEVELS,
   MAX_ALLIES,
+  MAX_DECK_SIZE,
   MAX_ENERGY,
   MAX_HAND_SIZE,
+  MIN_DECK_SIZE,
   SHOP_ODDS,
+  STARTER_DECK_SIZE,
+  STAT_COMPOUND_MULT,
   SeededRng,
   TREX_WINDUP_S,
   WALL_X,
+  buildPresetDeck,
   buildStarterDeck,
   canMerge,
   createMatch,
@@ -43,14 +51,15 @@ test("1. Determinism: SeededRng and full bot match are 100% reproducible", () =>
   assert.deepEqual(run1, run2);
 });
 
-test("2. AGENTS.md discipline: 25 single-purpose cards, domain isolation, currency xu", () => {
-  assert.equal(Object.keys(CARD_CATALOG).length, 25);
+test("2. AGENTS.md discipline: 29 single-purpose cards, domain isolation, currency xu", () => {
+  assert.equal(Object.keys(CARD_CATALOG).length, 29);
   assert.deepEqual(validateCardCatalog(), []);
 
-  // Starter decks for all 4 domains pass strict validation
+  // Starter decks for all 4 domains pass strict validation (12 cards within 8..25 range)
   for (const domain of ["weapon", "spell", "soldier", "defense"] as const) {
     const starter = buildStarterDeck(domain);
-    assert.equal(starter.length, 20);
+    assert.equal(starter.length, STARTER_DECK_SIZE);
+    assert.ok(starter.length >= MIN_DECK_SIZE && starter.length <= MAX_DECK_SIZE);
     assert.deepEqual(validateDeck(starter.map((c) => c.defId), domain), []);
   }
 
@@ -62,26 +71,55 @@ test("2. AGENTS.md discipline: 25 single-purpose cards, domain isolation, curren
   assert.throws(() => createMatch({ levelId: 1, domain: "weapon", deckDefIds: mixed }));
 });
 
-test("3. Deck, Hand (5 drawn / 7 max), Energy (+3 cap 10), Recharge & Elemental Combo +25%", () => {
+test("3. Deck, Hand (+5 drawn / 10 max), Active Draw, Consume Stat Cards & Elemental Combo +25%", () => {
   const state = createMatch({ levelId: 11, domain: "spell", seed: 42 });
   assert.equal(state.hand.length, 5);
   assert.equal(state.energy, 3);
+  assert.equal(MAX_HAND_SIZE, 10);
 
-  // Fill hand up to 7 and verify NEXT_WAVE does not overdraw past MAX_HAND_SIZE (7)
-  state.hand.push(
-    { uid: "extra1", defId: "m_fireball", tier: "common", rechargeLeft: 0 },
-    { uid: "extra2", defId: "m_ice_lance", tier: "common", rechargeLeft: 0 },
-  );
-  assert.equal(state.hand.length, MAX_HAND_SIZE);
-
-  // Energy cap at 10
+  // Hold 4 cards, NEXT_WAVE draws +5 -> 9 cards (does not stop at 5); holding 7 -> caps at 10
+  state.hand.splice(4);
+  assert.equal(state.hand.length, 4);
   state.energy = 9;
   state.phase = "shop";
   dispatchAction(state, { type: "NEXT_WAVE" }, new SeededRng(42));
   assert.equal(state.energy, MAX_ENERGY);
+  assert.equal(state.hand.length, 9);
+
+  // Active draw (1 energy) draws 1 card up to 10
+  const drawRes = dispatchAction(state, { type: "DRAW_CARD" }, new SeededRng(42));
+  assert.equal(drawRes.ok, true);
+  assert.equal(state.energy, 9);
   assert.equal(state.hand.length, MAX_HAND_SIZE);
 
+  // Buying a shop card grows deck without replacing when < MAX_DECK_SIZE and goes straight to hand/top
+  state.hand.pop();
+  state.phase = "shop";
+  state.xu = 200;
+  rollShopOffers(state, new SeededRng(42));
+  const handBeforeBuy = state.hand.length;
+  const buyRes = dispatchAction(state, { type: "BUY_SHOP_CARD", offerIndex: 0 }, new SeededRng(42));
+  assert.equal(buyRes.ok, true);
+  assert.equal(state.hand.length, handBeforeBuy + 1);
+
+  // Permanent stat consume card: merged rare grants 2.5x common compound bonus and is consumed (not discarded)
+  state.phase = "wave";
+  state.energy = 5;
+  state.discardPile = [];
+  state.hand = [
+    { uid: "st1", defId: "m_mana_tome", tier: "common", rechargeLeft: 0 },
+    { uid: "st2", defId: "m_mana_tome", tier: "common", rechargeLeft: 0 },
+  ];
+  assert.equal(dispatchAction(state, { type: "MERGE_CARDS", uidA: "st1", uidB: "st2" }, new SeededRng(1)).ok, true);
+  assert.equal(state.hand.length, 1);
+  assert.equal(state.hand[0].tier, "rare");
+  assert.equal(dispatchAction(state, { type: "PLAY_CARD", uid: state.hand[0].uid }, new SeededRng(1)).ok, true);
+  assert.equal(state.consumedCardsCount, 1);
+  assert.equal(state.discardPile.length, 0);
+  assert.ok(Math.abs(state.hero.permSpellBonus - 0.10 * STAT_COMPOUND_MULT.rare) < 0.001);
+
   // Elemental combo: playing 2 fire spells in same domain grants +25% on second
+  state.energy = 10;
   state.hand = [
     { uid: "f1", defId: "m_fireball", tier: "common", rechargeLeft: 0 },
     { uid: "f2", defId: "m_fireball", tier: "common", rechargeLeft: 0 },
@@ -142,6 +180,14 @@ test("4. Merge 2->1 progression (common->rare->epic->vip) & s_elite 5-merge ques
   state.hand.push({ uid: "v2", defId: "m_fireball", tier: "vip", rechargeLeft: 0 });
   const vips = state.hand.filter((c) => c.tier === "vip");
   assert.equal(canMerge(vips[0], vips[1]), false);
+
+  // Playing a VIP card enforces recharge >= 2 turns (file 06 section 6)
+  state.phase = "wave";
+  state.energy = 5;
+  const vipPlay = dispatchAction(state, { type: "PLAY_CARD", uid: vips[0].uid }, new SeededRng(1));
+  assert.equal(vipPlay.ok, true);
+  const playedVip = state.discardPile.find((c) => c.uid === vips[0].uid);
+  assert.ok(playedVip && playedVip.rechargeLeft >= 2);
 });
 
 test("5. Shop odds (~61/29/10/0% VIP), reroll xu escalation, 10-pack pity & 6-ally cap", () => {
@@ -207,15 +253,15 @@ test("6. Combat mechanics: 4 enemy species, T-Rex 0.5s wind-up, flying Pterodact
   assert.equal(state.wall.hp, 100); // Still winding up (< 0.5s)
   assert.ok(trex.windupTimer > 0 && trex.windupTimer <= TREX_WINDUP_S);
 
-  // Hero 3-hit melee combo: 6 -> 6 -> 12 dmg + stun cancels T-Rex wind-up + +1 energy
+  // Hero 3-hit melee combo: 12 -> 12 -> 24 dmg + stun cancels T-Rex wind-up + +1 energy
   const beforeMeleeHp = trex.hp;
   const startEnergy = state.energy;
-  assert.equal(performHeroMelee(state), true); // Hit 1: 6 dmg
+  assert.equal(performHeroMelee(state), true); // Hit 1: 12 dmg
   state.hero.meleeCooldown = 0;
-  assert.equal(performHeroMelee(state), true); // Hit 2: 6 dmg
+  assert.equal(performHeroMelee(state), true); // Hit 2: 12 dmg
   state.hero.meleeCooldown = 0;
-  assert.equal(performHeroMelee(state), true); // Hit 3: 12 dmg + stun + +1 energy
-  assert.ok(Math.abs((beforeMeleeHp - trex.hp) - 24) < 0.001);
+  assert.equal(performHeroMelee(state), true); // Hit 3: 24 dmg + stun + +1 energy
+  assert.ok(Math.abs((beforeMeleeHp - trex.hp) - 48) < 0.001);
   assert.equal(trex.windupTimer, 0);
   assert.ok(trex.stunTimer > 0);
   assert.ok(state.hero.hitStopTimer > 0);
@@ -225,13 +271,14 @@ test("6. Combat mechanics: 4 enemy species, T-Rex 0.5s wind-up, flying Pterodact
   stepCombat(state, 0.1, { moveDir: 0, onPlatform: false, triggerMelee: false, triggerShoot: false });
   assert.equal(state.hero.hitStopTimer, 0);
 
-  // 3 full combos trigger wide sweep (15 dmg + 16 px knockback)
+  // 3 full combos trigger wide sweep (30 dmg + 20 px knockback)
+  trex.hp = 150;
   state.hero.comboChainCount = 2;
   state.hero.comboStep = 2;
   state.hero.meleeCooldown = 0;
   const xBeforeSweep = trex.x;
   assert.equal(performHeroMelee(state), true);
-  assert.ok(trex.x >= xBeforeSweep + 16);
+  assert.ok(trex.x >= xBeforeSweep + 20);
   assert.equal(state.events.some((ev) => ev.type === "MELEE_SWEEP"), true);
   state.hero.hitStopTimer = 0;
 
@@ -287,4 +334,104 @@ test("8. Integration smoke: headless bot completes matches cleanly across all 4 
     assert.ok(Number.isFinite(res.elapsedTime) && res.elapsedTime > 0);
     assert.ok(Number.isFinite(res.baseHp) && res.baseHp >= 0);
   }
+});
+
+test("9. Locked #3 & #7: card-select bullet time (0.25x) and once-per-match emergency rescue (<30% HP)", () => {
+  const slowState = createMatch({ levelId: 1, domain: "weapon", seed: 15 });
+  slowState.pendingSpawns = [];
+  slowState.enemies = [];
+  slowState.activeCardDps = 0;
+  stepCombat(slowState, 1.0, {
+    moveDir: 0,
+    onPlatform: false,
+    triggerMelee: false,
+    triggerShoot: false,
+    selectingCard: true,
+  });
+  assert.ok(Math.abs(slowState.waveTime - CARD_SELECT_TIME_SCALE) < 0.001);
+
+  const emState = createMatch({ levelId: 1, domain: "weapon", seed: 16 });
+  emState.pendingSpawns = [];
+  emState.wall.hp = 0;
+  emState.allies = [];
+  emState.activeCardDps = 0;
+  emState.energy = 2;
+  emState.baseHp = emState.maxBaseHp * EMERGENCY_HP_RATIO + 2; // 182 HP
+  const raptor = { id: 201, ...makeEnemyBlueprint("raptor", 1, 1, false), x: 48, biteDamage: 10 };
+  emState.enemies = [raptor];
+
+  // Takes 10 dmg -> drops to 172 (< 180 = 30%), triggers emergency once
+  stepCombat(emState, 1.0, { moveDir: 0, onPlatform: false, triggerMelee: false, triggerShoot: false });
+  assert.equal(emState.emergencyUsed, true);
+  assert.equal(emState.energy, 2 + EMERGENCY_ENERGY_BONUS);
+  assert.ok(raptor.x > 48);
+  assert.ok(raptor.stunTimer > 0);
+  assert.equal(emState.events.filter((e) => e.type === "EMERGENCY_TRIGGERED").length, 1);
+
+  // Move raptor back to base and take more damage -> emergency must NOT trigger a second time
+  raptor.x = 48;
+  raptor.stunTimer = 0;
+  stepCombat(emState, 1.0, { moveDir: 0, onPlatform: false, triggerMelee: false, triggerShoot: false });
+  assert.equal(emState.events.filter((e) => e.type === "EMERGENCY_TRIGGERED").length, 1);
+});
+
+test("10. Allies take frontline damage and die at 0 HP; buildPresetDeck valid across all 4 domains x 3 presets", () => {
+  const state = createMatch({ levelId: 16, domain: "soldier", seed: 21 });
+  state.pendingSpawns = [];
+  state.wall.hp = 0;
+  state.activeCardDps = 0;
+  state.allies = [{ id: 301, kind: "shield", x: 84, hp: 10, maxHp: 150, dps: 0, attackCooldown: 0, turnsRemaining: null }];
+  state.enemies = [{ id: 302, ...makeEnemyBlueprint("raptor", 1, 1, false), x: 84, biteDamage: 20 }];
+
+  stepCombat(state, 1.0, { moveDir: 0, onPlatform: false, triggerMelee: false, triggerShoot: false });
+  assert.equal(state.allies.length, 0);
+  assert.equal(state.baseHp, 600);
+
+  for (const domain of ["weapon", "spell", "soldier", "defense"] as const) {
+    for (const preset of ["weak", "mid", "vip"] as const) {
+      const deck = buildPresetDeck(domain, preset);
+      const expectedLen = preset === "weak" ? 18 : preset === "vip" ? 14 : STARTER_DECK_SIZE;
+      assert.equal(deck.length, expectedLen);
+      assert.deepEqual(validateDeck(deck.map((c) => c.defId), domain), []);
+    }
+  }
+});
+
+test("11. Pre-match prep merge/buy and mid-wave shop buy (no mid-wave reroll)", () => {
+  const prep = createMatch({ levelId: 1, domain: "weapon", seed: 77, startInPrep: true });
+  assert.equal(prep.phase, "prep");
+  assert.equal(prep.wave, 1);
+  assert.equal(prep.hand.length, 5);
+  assert.equal(prep.energy, 3);
+  assert.equal(prep.shopOffers.length, 3);
+
+  // Enemies must not advance or spawn while in prep
+  stepMatch(prep, 1.0, { moveDir: 0, onPlatform: false, triggerMelee: false, triggerShoot: false }, new SeededRng(77));
+  assert.equal(prep.enemies.length, 0);
+
+  // Merging pairs in hand works before Wave 1 begins
+  prep.hand.push(
+    { uid: "pm1", defId: "w_rifle", tier: "common", rechargeLeft: 0 },
+    { uid: "pm2", defId: "w_rifle", tier: "common", rechargeLeft: 0 },
+  );
+  const mergePrep = dispatchAction(prep, { type: "MERGE_CARDS", uidA: "pm1", uidB: "pm2" }, new SeededRng(77));
+  assert.equal(mergePrep.ok, true);
+  assert.equal(prep.hand.some((c) => c.tier === "rare"), true);
+
+  // Start Wave 1 via NEXT_WAVE
+  assert.equal(dispatchAction(prep, { type: "NEXT_WAVE" }, new SeededRng(77)).ok, true);
+  assert.equal(prep.phase, "wave");
+
+  // During combat wave: buying unsold shop offer succeeds when xu suffices, but REROLL_SHOP is rejected
+  const unsoldIdx = prep.shopOffers.findIndex((o) => !o.sold);
+  assert.ok(unsoldIdx >= 0);
+  prep.xu = 200;
+  const waveReroll = dispatchAction(prep, { type: "REROLL_SHOP" }, new SeededRng(77));
+  assert.equal(waveReroll.ok, false);
+
+  const deckBeforeBuy = prep.drawPile.length + prep.discardPile.length + prep.hand.length;
+  const waveBuy = dispatchAction(prep, { type: "BUY_SHOP_CARD", offerIndex: unsoldIdx }, new SeededRng(77));
+  assert.equal(waveBuy.ok, true);
+  const deckAfterBuy = prep.drawPile.length + prep.discardPile.length + prep.hand.length;
+  assert.equal(deckAfterBuy, deckBeforeBuy + 1);
 });

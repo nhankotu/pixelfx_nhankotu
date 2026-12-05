@@ -10,14 +10,18 @@ export const CANVAS_WIDTH = 320;
 export const CANVAS_HEIGHT = 180;
 export const BASE_X = 48;
 export const HERO_MIN_X = 16;
-export const HERO_MAX_X = 80;
-export const HERO_MOVE_SPEED = 75;
+export const HERO_MAX_X = 88;
+export const HERO_MOVE_SPEED = 110;
 export const WALL_X = 92;
-export const MELEE_REACH_PX = 36;
-export const MELEE_COOLDOWN_S = 0.28;
-export const SWEEP_KNOCKBACK_PX = 16;
+export const MELEE_REACH_PX = 48;
+export const MELEE_COOLDOWN_S = 0.35;
+export const SWEEP_KNOCKBACK_PX = 20;
 export const TREX_WINDUP_S = 0.5;
-export const BASE_SHOOT_RANGE = 190;
+export const BASE_SHOOT_RANGE = 224;
+export const CARD_SELECT_TIME_SCALE = 0.25;
+export const EMERGENCY_HP_RATIO = 0.3;
+export const EMERGENCY_ENERGY_BONUS = 2;
+export const EMERGENCY_KNOCKBACK_PX = 40;
 
 export const ENEMY_BASE_STATS: Readonly<Record<EnemyKind, {
   hp: number;
@@ -28,10 +32,10 @@ export const ENEMY_BASE_STATS: Readonly<Record<EnemyKind, {
   coinDrop: number;
   y: number;
 }>> = {
-  raptor: { hp: 10, speed: 60, biteDamage: 5, flying: false, armorPhysical: 1.0, coinDrop: 2, y: 152 },
-  trex: { hp: 60, speed: 20, biteDamage: 16, flying: false, armorPhysical: 1.0, coinDrop: 10, y: 136 },
-  pterodactyl: { hp: 15, speed: 40, biteDamage: 8, flying: true, armorPhysical: 1.0, coinDrop: 2, y: 84 },
-  ankylosaurus: { hp: 40, speed: 12, biteDamage: 12, flying: false, armorPhysical: 0.5, coinDrop: 10, y: 148 },
+  raptor: { hp: 10, speed: 48, biteDamage: 5, flying: false, armorPhysical: 1.0, coinDrop: 2, y: 152 },
+  trex: { hp: 60, speed: 17, biteDamage: 16, flying: false, armorPhysical: 1.0, coinDrop: 10, y: 136 },
+  pterodactyl: { hp: 15, speed: 32, biteDamage: 8, flying: true, armorPhysical: 1.0, coinDrop: 2, y: 84 },
+  ankylosaurus: { hp: 40, speed: 10, biteDamage: 12, flying: false, armorPhysical: 0.5, coinDrop: 10, y: 148 },
 };
 
 export function makeEnemyBlueprint(
@@ -55,6 +59,7 @@ export function makeEnemyBlueprint(
     flying: s.flying,
     armorPhysical: s.armorPhysical,
     windupTimer: 0,
+    biteTimer: 0,
     frozenTimer: 0,
     slowedTimer: 0,
     burnTimer: 0,
@@ -79,14 +84,29 @@ function awardEnemyKill(state: MatchState, enemy: EnemyEntity): void {
   });
 }
 
-function applyDamageToEnemy(
+export function applyDamageToEnemy(
   state: MatchState,
   enemy: EnemyEntity,
   rawDamage: number,
   piercesArmor: boolean,
+  emitHit = false,
+  isCrit = false,
 ): void {
   const mult = piercesArmor ? 1.0 : enemy.armorPhysical;
-  enemy.hp -= rawDamage * mult;
+  const dealt = rawDamage * mult;
+  enemy.hp -= dealt;
+  if (emitHit && dealt >= 0.5) {
+    state.events.push({
+      type: "ENEMY_HIT",
+      detail: {
+        id: enemy.id,
+        damage: Math.max(1, Math.round(dealt)),
+        crit: isCrit,
+        x: Math.round(enemy.x),
+        kind: enemy.kind,
+      },
+    });
+  }
   if (enemy.hp <= 0) {
     enemy.hp = 0;
     awardEnemyKill(state, enemy);
@@ -94,28 +114,47 @@ function applyDamageToEnemy(
 }
 
 /**
- * Hero 3-hit melee combo (file 05 section 4):
- * - Hit 1 & 2: 6 dmg; Hit 3: 12 dmg + 0.14s stun + 0.07s hit-stop + pierces armor + +1 energy.
- * - After 3 full combos, unleashes wide sweep: 15 dmg + 16 px knockback.
+ * Hero 3-hit melee combo (upgraded snappy combat feel):
+ * - Hit 1 & 2: 12 dmg cleave (up to 2 enemies); Hit 3: 24 dmg AoE + 0.2s stun + 0.06s hit-stop + pierces armor + +1 energy.
+ * - After 3 full combos, unleashes wide sweep: 30 dmg + 20 px knockback.
  */
 export function performHeroMelee(state: MatchState): boolean {
   if (state.hero.meleeCooldown > 0) return false;
-  const targets = state.enemies
+  let targets = state.enemies
     .filter((e) => e.hp > 0 && Math.abs(e.x - state.hero.x) <= MELEE_REACH_PX && !e.flying)
     .sort((a, b) => a.x - b.x);
+  if (targets.length === 0) {
+    // Micro-lunge toward close ground enemies so pressing melee engages smoothly
+    const nearEnemy = state.enemies
+      .filter((e) => e.hp > 0 && !e.flying && e.x > state.hero.x && e.x <= state.hero.x + MELEE_REACH_PX + 14)
+      .sort((a, b) => a.x - b.x)[0];
+    if (nearEnemy) {
+      state.hero.x = Math.min(HERO_MAX_X, state.hero.x + 14);
+      targets = state.enemies
+        .filter((e) => e.hp > 0 && Math.abs(e.x - state.hero.x) <= MELEE_REACH_PX && !e.flying)
+        .sort((a, b) => a.x - b.x);
+    }
+  }
   if (targets.length === 0) return false;
 
   const target = targets[0];
   const step = state.hero.comboStep;
   const isThird = step === 2;
-  const dmg = isThird ? 12 : 6;
+  const weaponPermMult = 1 + state.hero.permWeaponBonus;
+  const dmg = Math.round((isThird ? 24 : 12) * weaponPermMult);
 
-  applyDamageToEnemy(state, target, dmg, isThird);
+  const cleaveTargets = isThird ? targets : targets.slice(0, 2);
+  for (const e of cleaveTargets) {
+    applyDamageToEnemy(state, e, dmg, isThird, true, isThird);
+    if (isThird && e.hp > 0) {
+      e.stunTimer = Math.max(e.stunTimer, 0.2);
+      e.windupTimer = 0;
+      e.x = Math.min(CANVAS_WIDTH - 8, e.x + 6);
+    }
+  }
 
   if (isThird) {
-    target.stunTimer = Math.max(target.stunTimer, 0.14);
-    target.windupTimer = 0;
-    state.hero.hitStopTimer = Math.max(state.hero.hitStopTimer, 0.07);
+    state.hero.hitStopTimer = Math.max(state.hero.hitStopTimer, 0.06);
     state.energy = Math.min(MAX_ENERGY, state.energy + 1);
     state.hero.comboChainCount += 1;
   }
@@ -130,20 +169,27 @@ export function performHeroMelee(state: MatchState): boolean {
 
   if (state.hero.comboChainCount >= 3) {
     state.hero.comboChainCount = 0;
+    const sweepDmg = Math.round(30 * weaponPermMult);
     for (const e of state.enemies) {
-      if (e.hp > 0 && !e.flying && e.x >= state.hero.x - 12 && e.x <= state.hero.x + MELEE_REACH_PX + 12) {
-        applyDamageToEnemy(state, e, 15, true);
+      if (e.hp > 0 && !e.flying && e.x >= state.hero.x - 14 && e.x <= state.hero.x + MELEE_REACH_PX + 18) {
+        applyDamageToEnemy(state, e, sweepDmg, true, true, true);
         e.x = Math.min(CANVAS_WIDTH - 8, e.x + SWEEP_KNOCKBACK_PX);
         e.windupTimer = 0;
       }
     }
-    state.events.push({ type: "MELEE_SWEEP", detail: { damage: 15, knockback: SWEEP_KNOCKBACK_PX } });
+    state.events.push({ type: "MELEE_SWEEP", detail: { damage: sweepDmg, knockback: SWEEP_KNOCKBACK_PX } });
   }
   return true;
 }
 
-export function stepCombat(state: MatchState, dt: number, input: HeroInput): void {
+export function stepCombat(state: MatchState, rawDt: number, input: HeroInput): void {
   if (state.phase !== "wave") return;
+  if (state.events.length > 320) {
+    state.events.splice(0, state.events.length - 160);
+  }
+
+  // Locked #3 (2026-12-04): slow motion (~25%) while holding/selecting cards or merging
+  const dt = input.selectingCard ? rawDt * CARD_SELECT_TIME_SCALE : rawDt;
 
   state.elapsedTime += dt;
   state.waveTime += dt;
@@ -181,13 +227,70 @@ export function stepCombat(state: MatchState, dt: number, input: HeroInput): voi
 
   // Active card + hero ranged + ally DPS distributed front-to-back within effective range
   const effectiveRange = BASE_SHOOT_RANGE * state.hero.rangeBonus;
-  const allyBoost = state.hero.soldierBuffTurns > 0 ? 1.25 : 1.0;
+  const allyBoost = state.hero.soldierBuffTurns > 0 ? 1 + state.hero.soldierBuffBonus : 1.0;
   let allyDps = 0;
+  const aliveSorted = state.enemies.filter((e) => e.hp > 0).sort((a, b) => a.x - b.x);
   for (const a of state.allies) {
     allyDps += a.dps * allyBoost;
+    a.attackCooldown = Math.max(0, a.attackCooldown - dt);
+    if (a.attackCooldown <= 0) {
+      if (a.kind === "rifleman" || a.kind === "elite") {
+        const target = aliveSorted.find((e) => e.x - a.x <= effectiveRange);
+        if (target) {
+          state.events.push({
+            type: "ALLY_ATTACK",
+            detail: { allyId: a.id, kind: a.kind, targetId: target.id },
+          });
+          a.attackCooldown = a.kind === "elite" ? 0.42 : 0.58;
+        }
+      } else if (a.kind === "shield") {
+        const close = aliveSorted.find((e) => !e.flying && Math.abs(e.x - a.x) <= 22);
+        if (close) {
+          state.events.push({
+            type: "ALLY_ATTACK",
+            detail: { allyId: a.id, kind: "shield", targetId: close.id },
+          });
+          a.attackCooldown = 0.85;
+        }
+      } else if (a.kind === "engineer" && state.wall.hp > 0 && state.wall.hp < state.wall.maxHp) {
+        state.events.push({
+          type: "ALLY_ATTACK",
+          detail: { allyId: a.id, kind: "engineer", targetId: 0 },
+        });
+        a.attackCooldown = 1.15;
+      }
+    }
   }
-  const heroBaselineRangedDps = input.triggerShoot ? 3.5 : 1.5;
-  const totalDps = state.activeCardDps + allyDps + heroBaselineRangedDps;
+
+  // Discrete punchy hero gunshots when active (0.40s cadence, 3.0 dmg = 7.5 DPS)
+  if (input.triggerShoot && state.enemies.length > 0 && state.hero.shootCooldown <= 0) {
+    const frontTarget = state.enemies
+      .filter((e) => e.hp > 0 && e.x - state.hero.x <= effectiveRange)
+      .sort((a, b) => a.x - b.x)[0];
+    if (frontTarget) {
+      const platformBonus = state.hero.onPlatform && frontTarget.flying ? 1.35 : 1.0;
+      const weaponBoost = (state.hero.weaponBuffTurns > 0 ? 1.25 : 1.0) * (1 + state.hero.permWeaponBonus);
+      const shotDmg = 3.0 * platformBonus * weaponBoost;
+      applyDamageToEnemy(state, frontTarget, shotDmg, state.activePierceRatio >= 0.5, true, false);
+      state.hero.shootCooldown = 0.40;
+      state.events.push({ type: "HERO_SHOT", detail: { targetId: frontTarget.id } });
+    }
+  }
+
+  // Flush any banked instant burst damage onto first spawned enemies
+  if (state.pendingBurstDamage > 0 && state.enemies.length > 0) {
+    const burstTargets = state.enemies
+      .filter((e) => e.hp > 0 && e.x - state.hero.x <= effectiveRange)
+      .sort((a, b) => a.x - b.x);
+    if (burstTargets.length > 0) {
+      const burst = state.pendingBurstDamage;
+      state.pendingBurstDamage = 0;
+      applyDamageToEnemy(state, burstTargets[0], burst, true, true, true);
+    }
+  }
+
+  const heroPassiveDps = input.triggerShoot ? 0 : 1.5 * (1 + state.hero.permWeaponBonus);
+  const totalDps = state.activeCardDps + allyDps + heroPassiveDps;
 
   if (totalDps > 0 && state.enemies.length > 0) {
     const inRange = state.enemies
@@ -196,7 +299,8 @@ export function stepCombat(state: MatchState, dt: number, input: HeroInput): voi
     let dmgBudget = totalDps * dt;
     for (const e of inRange) {
       if (dmgBudget <= 0) break;
-      const effMult = state.activePierceRatio * 1.0 + (1 - state.activePierceRatio) * e.armorPhysical;
+      const platformAirBonus = state.hero.onPlatform && e.flying ? 1.35 : 1.0;
+      const effMult = (state.activePierceRatio * 1.0 + (1 - state.activePierceRatio) * e.armorPhysical) * platformAirBonus;
       const needed = e.hp / Math.max(0.1, effMult);
       if (dmgBudget >= needed) {
         dmgBudget -= needed;
@@ -231,8 +335,21 @@ export function stepCombat(state: MatchState, dt: number, input: HeroInput): voi
 
     if (e.slowedTimer > 0) e.slowedTimer = Math.max(0, e.slowedTimer - dt);
 
-    const stopX = e.flying ? BASE_X : (state.wall.hp > 0 ? WALL_X : BASE_X);
+    const frontlineAlly = !e.flying
+      ? state.allies.reduce<typeof state.allies[number] | null>(
+          (best, cur) => (cur.hp > 0 && (!best || cur.x > best.x) ? cur : best),
+          null,
+        )
+      : null;
+    const stopX = e.flying
+      ? BASE_X
+      : state.wall.hp > 0
+        ? WALL_X
+        : frontlineAlly
+          ? Math.max(BASE_X, frontlineAlly.x)
+          : BASE_X;
     if (e.x > stopX) {
+      e.biteTimer = 0;
       const slowMult = e.slowedTimer > 0 ? 0.5 : 1.0;
       const suppMult = e.flying ? 1.0 : state.suppressionSlow;
       e.x = Math.max(stopX, e.x - e.speed * slowMult * suppMult * dt);
@@ -259,22 +376,75 @@ export function stepCombat(state: MatchState, dt: number, input: HeroInput): voi
       if (e.hp <= 0) continue;
     }
 
-    // At wall or base: T-Rex requires 0.5s wind-up before biting (file 05 section 4)
+    // At wall, frontline ally, or base: T-Rex requires 0.5s wind-up before biting (file 05 section 4)
     if (e.x <= stopX) {
       if (e.kind === "trex" && e.windupTimer < TREX_WINDUP_S) {
         e.windupTimer += dt;
         continue;
       }
+      e.biteTimer -= dt;
       const dmg = e.biteDamage * dt;
-      if (!e.flying && state.wall.hp > 0) {
+      const targetKind: "wall" | "ally" | "base" = !e.flying && state.wall.hp > 0
+        ? "wall"
+        : !e.flying && frontlineAlly && frontlineAlly.hp > 0
+          ? "ally"
+          : "base";
+
+      if (targetKind === "wall") {
         state.wall.hp = Math.max(0, state.wall.hp - dmg);
+      } else if (targetKind === "ally" && frontlineAlly) {
+        frontlineAlly.hp = Math.max(0, frontlineAlly.hp - dmg);
       } else {
         state.baseHp = Math.max(0, state.baseHp - dmg);
-        state.events.push({ type: "BASE_DAMAGED", detail: { amount: Math.round(dmg * 10) / 10, baseHp: state.baseHp } });
+
+        // Locked #7 (2026-12-04): once per match emergency rescue when base HP drops below 30%
+        if (state.baseHp > 0 && state.baseHp < state.maxBaseHp * EMERGENCY_HP_RATIO && !state.emergencyUsed) {
+          state.emergencyUsed = true;
+          const beforeEnergy = state.energy;
+          state.energy = Math.min(MAX_ENERGY, state.energy + EMERGENCY_ENERGY_BONUS);
+          let knockedBack = 0;
+          for (const target of state.enemies) {
+            if (target.hp > 0 && target.x <= WALL_X + 40) {
+              target.x = Math.min(CANVAS_WIDTH - 8, target.x + EMERGENCY_KNOCKBACK_PX);
+              target.stunTimer = Math.max(target.stunTimer, 0.4);
+              target.windupTimer = 0;
+              knockedBack += 1;
+            }
+          }
+          state.events.push({
+            type: "EMERGENCY_TRIGGERED",
+            detail: {
+              baseHp: Math.round(state.baseHp * 10) / 10,
+              energyAdded: state.energy - beforeEnergy,
+              knockedBack,
+            },
+          });
+        }
+      }
+
+      if (e.biteTimer <= 0) {
+        const period = e.kind === "raptor" ? 0.62 : e.kind === "pterodactyl" ? 0.78 : e.kind === "trex" ? 0.95 : 1.05;
+        e.biteTimer = period;
+        const hitAmt = Math.max(1, Math.round(e.biteDamage * period));
+        state.events.push({
+          type: "ENEMY_ATTACK",
+          detail: {
+            id: e.id,
+            kind: e.kind,
+            isBoss: e.isBoss,
+            targetKind,
+            targetId: targetKind === "ally" && frontlineAlly ? frontlineAlly.id : 0,
+            damage: hitAmt,
+          },
+        });
+        if (targetKind === "base") {
+          state.events.push({ type: "BASE_DAMAGED", detail: { amount: hitAmt, baseHp: state.baseHp } });
+        }
       }
     }
   }
 
+  state.allies = state.allies.filter((a) => a.hp > 0);
   state.traps = state.traps.filter((t) => t.charges > 0);
   state.enemies = state.enemies.filter((e) => e.hp > 0);
 

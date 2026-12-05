@@ -35,6 +35,9 @@ Tổng hợp nghiên cứu 2026-12-02 → 2026-12-04. Đã đẩy lên GitHub ng
 | `07-thuat-toan-can-bang.md` | Công thức sức mạnh, thời gian win, kết quả mô phỏng thật | `he-bai-thu-can-cu-2026-12-04.md`, `can-bang-bai-simulator.py` |
 | `08-phieu-rap.md` | Câu hỏi cần user chốt — chưa chốt thì để trống, không bịa | Tất cả các file trên |
 | `09-ke-hoach-game-day-du.md` | Kế hoạch game đầy đủ (Thủ căn cứ + Hệ bài, Web TS + Canvas, 24 lá, 20 màn, M0–M5) | Tổng hợp từ quyết định user chốt 2026-12-04 |
+| `10-co-che-gameplay-va-huong-dan-choi.md` | Giải thích cơ chế gameplay thực tế & hướng dẫn chơi từ đầu đến nâng cao | Mã nguồn prototype `v2` (`game/src/sim/*`) |
+| `11-so-tay-29-the-bai-va-4-khung-long.md` | Bảng tra cứu 29 lá bài, 4 deck chuyên, kinh tế shop & 4 loài khủng long | Mã nguồn `cards.ts`, `combat.ts`, `shop.ts`, `levels.ts` |
+| `12-review-bo-cuc-ui-ux.md` | Review bố cục giao diện, các chỉnh sửa Đợt 1 & lộ trình Đợt 2–3 | Kiểm thử UI thực tế `1280×800` & `920×760` |
 
 ## Cách đọc
 

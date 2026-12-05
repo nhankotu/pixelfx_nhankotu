@@ -4,6 +4,8 @@ export type Element = "physical" | "fire" | "ice" | "lightning" | "support";
 
 export type Rarity = "common" | "rare" | "epic" | "vip";
 
+export type DeckPreset = "weak" | "mid" | "vip";
+
 /** Single purpose only per AGENTS.md rule 3. */
 export type CardRole =
   | "ranged_shot"
@@ -30,7 +32,11 @@ export type CardRole =
   | "trap_mine"
   | "trap_slow"
   | "base_shield"
-  | "knockback_slam";
+  | "knockback_slam"
+  | "perm_weapon_dmg"
+  | "perm_spell_power"
+  | "perm_ally_boost"
+  | "perm_defense_hp";
 
 export interface CardDef {
   readonly id: string;
@@ -45,6 +51,7 @@ export interface CardDef {
   readonly recharge: number;
   readonly pierceArmor: boolean;
   readonly summonCount?: number;
+  readonly consumeOnPlay?: boolean;
   readonly unlockQuest?: UnlockQuestId;
   readonly fxHint?: string;
 }
@@ -71,6 +78,7 @@ export interface EnemyEntity {
   flying: boolean;
   armorPhysical: number; // 0.5 means takes 50% normal physical damage
   windupTimer: number;   // > 0 while T-Rex prepares bite (0.5s)
+  biteTimer: number;
   frozenTimer: number;
   slowedTimer: number;
   burnTimer: number;
@@ -90,7 +98,13 @@ export interface HeroState {
   rangeBonus: number;
   weaponBuffTurns: number;
   spellBuffTurns: number;
+  spellBuffBonus: number;
   soldierBuffTurns: number;
+  soldierBuffBonus: number;
+  permWeaponBonus: number;
+  permSpellBonus: number;
+  permAllyBonus: number;
+  permDefenseHp: number;
 }
 
 export type AllyKind = "rifleman" | "engineer" | "shield" | "elite";
@@ -169,18 +183,25 @@ export interface LevelDef {
   previewEnabled: boolean;
 }
 
-export type MatchPhase = "wave" | "shop" | "won" | "lost";
+export type MatchPhase = "prep" | "wave" | "shop" | "won" | "lost";
 
 export interface GameEvent {
   type:
     | "WAVE_STARTED"
     | "CARD_PLAYED"
+    | "CARD_DRAWN"
+    | "STAT_UPGRADED"
     | "COMBO_ELEMENT"
     | "CARD_MERGED"
+    | "HERO_SHOT"
+    | "ALLY_ATTACK"
     | "MELEE_HIT"
     | "MELEE_SWEEP"
+    | "ENEMY_HIT"
+    | "ENEMY_ATTACK"
     | "ENEMY_KILLED"
     | "BASE_DAMAGED"
+    | "EMERGENCY_TRIGGERED"
     | "QUEST_UNLOCKED"
     | "SHOP_REROLLED"
     | "CARD_BOUGHT"
@@ -195,10 +216,12 @@ export interface HeroInput {
   onPlatform: boolean;
   triggerMelee: boolean;
   triggerShoot: boolean;
+  selectingCard?: boolean;
 }
 
 export type PlayerAction =
   | { type: "PLAY_CARD"; uid: string }
+  | { type: "DRAW_CARD" }
   | { type: "MERGE_CARDS"; uidA: string; uidB: string }
   | { type: "BUY_SHOP_CARD"; offerIndex: number; replaceUid?: string }
   | { type: "SELL_CARD"; uid: string }
@@ -227,6 +250,7 @@ export interface MatchState {
   playedElementsThisTurn: Element[];
   activeCardDps: number;
   activePierceRatio: number;
+  pendingBurstDamage: number;
   suppressionSlow: number;
   hero: HeroState;
   wall: WallState;
@@ -237,7 +261,11 @@ export interface MatchState {
   shopOffers: ShopOffer[];
   rerollsThisShop: number;
   packsOpenedWithoutEpic: number;
+  consumedCardsCount: number;
   mergesThisTurn: number;
+  emergencyUsed: boolean;
+  matchPressure: number;
+  badDrawWaves: number;
   nextEntityId: number;
   nextCardUid: number;
   quests: QuestTracker;

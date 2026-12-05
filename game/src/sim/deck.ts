@@ -1,29 +1,36 @@
 import {
   CARD_CATALOG,
   NEXT_TIER,
+  STAT_COMPOUND_MULT,
+  TIER_MULTIPLIER,
   cardCombatDps,
   getCardDef,
 } from "./cards.ts";
+import { applyDamageToEnemy } from "./combat.ts";
 import { SeededRng } from "./rng.ts";
 import type {
   AllyKind,
   CardDef,
   CardInstance,
+  EnemyEntity,
   MatchState,
   Rarity,
 } from "./types.ts";
 
-export const MAX_HAND_SIZE = 7;
+export const MAX_HAND_SIZE = 10;
+export const HAND_DRAW_PER_WAVE = 5;
 export const HAND_DRAW_TARGET = 5;
 export const ENERGY_PER_TURN = 3;
 export const MAX_ENERGY = 10;
 export const MAX_ALLIES = 6;
+export const EXTRA_DRAW_ENERGY_COST = 1;
 export const ELEMENTAL_COMBO_BONUS = 1.25;
 
 export function startWaveHand(state: MatchState, rng: SeededRng): void {
   state.playedElementsThisTurn = [];
   state.activeCardDps = 0;
   state.activePierceRatio = 0;
+  state.pendingBurstDamage = 0;
   state.suppressionSlow = 1.0;
   state.mergesThisTurn = 0;
 
@@ -51,8 +58,8 @@ export function startWaveHand(state: MatchState, rng: SeededRng): void {
   }
   state.allies = survivingAllies;
 
-  // Draw up to 5 cards on hand (never exceeding max hand 7)
-  while (state.hand.length < HAND_DRAW_TARGET && state.hand.length < MAX_HAND_SIZE) {
+  // Anti-clog v2: always draw +5 new cards per wave (up to hand cap 10)
+  for (let drawn = 0; drawn < HAND_DRAW_PER_WAVE && state.hand.length < MAX_HAND_SIZE; drawn++) {
     if (state.drawPile.length === 0) {
       if (state.discardPile.length === 0) break;
       state.drawPile = rng.shuffle([...state.discardPile]);
@@ -61,6 +68,31 @@ export function startWaveHand(state: MatchState, rng: SeededRng): void {
     const next = state.drawPile.pop();
     if (next) state.hand.push(next);
   }
+}
+
+export function drawExtraCard(
+  state: MatchState,
+  rng: SeededRng,
+): { ok: boolean; card?: CardInstance; error?: string } {
+  if (state.phase !== "wave") return { ok: false, error: "Chỉ rút thêm bài trong đợt quái" };
+  if (state.hand.length >= MAX_HAND_SIZE) return { ok: false, error: "Tay đã đủ tối đa 10 lá" };
+  if (state.energy < EXTRA_DRAW_ENERGY_COST) return { ok: false, error: "Không đủ năng lượng (cần 1 NL)" };
+
+  if (state.drawPile.length === 0) {
+    if (state.discardPile.length === 0) {
+      return { ok: false, error: "Không còn bài để rút" };
+    }
+    state.drawPile = rng.shuffle([...state.discardPile]);
+    state.discardPile = [];
+  }
+
+  const next = state.drawPile.pop();
+  if (!next) return { ok: false, error: "Không còn bài để rút" };
+
+  state.energy -= EXTRA_DRAW_ENERGY_COST;
+  state.hand.push(next);
+  state.events.push({ type: "CARD_DRAWN", detail: { uid: next.uid, defId: next.defId } });
+  return { ok: true, card: next };
 }
 
 export function canMerge(a: CardInstance, b: CardInstance): boolean {
@@ -138,38 +170,148 @@ export function canPlayCard(state: MatchState, uid: string): { ok: boolean; reas
   return { ok: true };
 }
 
-function spawnAllyFromCard(state: MatchState, def: CardDef, kind: AllyKind): void {
+function spawnAllyFromCard(state: MatchState, def: CardDef, kind: AllyKind, tierScale = 1.0): void {
   const slotsToFill = Math.min(def.summonCount ?? 1, MAX_ALLIES - state.allies.length);
   for (let i = 0; i < slotsToFill; i++) {
     const specs: Record<AllyKind, { hp: number; dps: number; x: number; turns: number | null }> = {
-      rifleman: { hp: 60, dps: 12, x: 36 + (state.allies.length % 3) * 10, turns: null },
-      engineer: { hp: 80, dps: 0, x: 64, turns: null },
-      shield: { hp: 150, dps: 6, x: 84, turns: null },
-      elite: { hp: 200, dps: 25, x: 74, turns: 3 },
+      rifleman: { hp: 45, dps: 7.5, x: 36 + (state.allies.length % 3) * 10, turns: 2 },
+      engineer: { hp: 65, dps: 0, x: 64, turns: 3 },
+      shield: { hp: 115, dps: 4, x: 84, turns: 3 },
+      elite: { hp: 165, dps: 18, x: 74, turns: 3 },
     };
     const s = specs[kind];
+    const allyPermMult = 1 + state.hero.permAllyBonus;
+    const scaledHp = Math.round(s.hp * tierScale * allyPermMult);
+    const scaledDps = Math.round(s.dps * tierScale * allyPermMult * 10) / 10;
     state.allies.push({
       id: state.nextEntityId++,
       kind,
       x: s.x,
-      hp: s.hp,
-      maxHp: s.hp,
-      dps: s.dps,
+      hp: scaledHp,
+      maxHp: scaledHp,
+      dps: scaledDps,
       attackCooldown: 0,
       turnsRemaining: s.turns,
     });
   }
 }
 
-function applySingleRoleEffect(state: MatchState, def: CardDef, tier: Rarity): void {
+function applyBurstHitList(
+  state: MatchState,
+  targets: EnemyEntity[],
+  rawDamage: number,
+  piercesArmor: boolean,
+  isCrit: boolean,
+  knockbackPx = 0,
+): void {
+  if (targets.length === 0) {
+    state.pendingBurstDamage += rawDamage;
+    return;
+  }
+  for (const e of targets) {
+    applyDamageToEnemy(state, e, rawDamage, piercesArmor, true, isCrit);
+    if (e.hp > 0 && knockbackPx > 0 && !e.flying) {
+      e.x = Math.min(312, e.x + knockbackPx);
+      e.windupTimer = 0;
+    }
+  }
+}
+
+function applySingleRoleEffect(
+  state: MatchState,
+  def: CardDef,
+  tier: Rarity,
+  comboMult: number,
+  spellBoost: number,
+): void {
+  const tierScale = TIER_MULTIPLIER[tier] / TIER_MULTIPLIER[def.baseTier];
+  const tierMult = TIER_MULTIPLIER[tier];
+  const aliveFront = [...state.enemies].filter((e) => e.hp > 0).sort((a, b) => a.x - b.x);
+  const tierBurstMult = tier === "vip" ? 3.8 : tier === "epic" ? 1.55 : tier === "rare" ? 1.32 : 1.0;
+  const weaponPermMult = 1 + state.hero.permWeaponBonus;
+  const burstPowerMult = comboMult * spellBoost * tierBurstMult;
+
   switch (def.role) {
-    case "spell_buff":
-      state.hero.spellBuffTurns = Math.max(state.hero.spellBuffTurns, 2);
+    case "ranged_shot":
+      applyBurstHitList(state, aliveFront.slice(0, 1), 22 * tierMult * comboMult * tierBurstMult * weaponPermMult, false, tier !== "common");
       break;
-    case "freeze_nova":
+    case "rapid_shot":
+      applyBurstHitList(state, aliveFront.slice(0, 2), 14 * tierMult * comboMult * tierBurstMult * weaponPermMult, false, tier !== "common");
+      break;
+    case "spread_shot": {
+      const ground = aliveFront.filter((e) => !e.flying).slice(0, 3);
+      applyBurstHitList(state, ground.length > 0 ? ground : aliveFront.slice(0, 3), 26 * tierMult * 0.625 * tierBurstMult * weaponPermMult, false, true, 10);
+      break;
+    }
+    case "spread_fire": {
+      const ground = aliveFront.filter((e) => !e.flying).slice(0, 3);
+      const hits = ground.length > 0 ? ground : aliveFront.slice(0, 3);
+      applyBurstHitList(state, hits, 27 * tierMult * 0.625 * comboMult * tierBurstMult * weaponPermMult, true, true, 8);
       for (const e of state.enemies) {
-        if (e.x <= 240) {
-          e.frozenTimer = Math.max(e.frozenTimer, 2.0);
+        e.burnTimer = Math.max(e.burnTimer, 2.5);
+        e.burnDps = Math.max(e.burnDps, Math.round(6 * tierScale * weaponPermMult * 10) / 10);
+      }
+      break;
+    }
+    case "melee_cleave": {
+      const closeGround = aliveFront.filter((e) => !e.flying && e.x <= 165);
+      applyBurstHitList(state, closeGround, 36 * tierMult * 0.625 * tierBurstMult * weaponPermMult, true, true, 18);
+      break;
+    }
+    case "pierce_shot": {
+      const priority = [...state.enemies]
+        .filter((e) => e.hp > 0)
+        .sort((a, b) => Number(b.flying) - Number(a.flying) || b.hp - a.hp)
+        .slice(0, 2);
+      applyBurstHitList(state, priority, 54 * (tierMult / 2.5) * tierBurstMult * weaponPermMult, true, true, 6);
+      break;
+    }
+    case "aoe_fire": {
+      const epicenter = aliveFront[0];
+      const aoe = epicenter
+        ? aliveFront.filter((e) => Math.abs(e.x - epicenter.x) <= 48)
+        : [];
+      applyBurstHitList(state, aoe, 22 * tierMult * burstPowerMult, true, tier !== "common");
+      for (const e of state.enemies) {
+        e.burnTimer = Math.max(e.burnTimer, 2.5);
+        e.burnDps = Math.max(e.burnDps, Math.round(6 * tierScale * 10) / 10);
+      }
+      break;
+    }
+    case "pierce_ice": {
+      const targets = aliveFront.slice(0, 3);
+      applyBurstHitList(state, targets, 20 * tierMult * burstPowerMult, true, tier !== "common");
+      for (const e of targets) {
+        e.slowedTimer = Math.max(e.slowedTimer, 1.8);
+      }
+      break;
+    }
+    case "target_lightning": {
+      const heavy = [...state.enemies].filter((e) => e.hp > 0).sort((a, b) => b.hp - a.hp).slice(0, 1);
+      applyBurstHitList(state, heavy, 52 * (tierMult / 1.6) * burstPowerMult, true, true);
+      if (heavy[0] && heavy[0].hp > 0) heavy[0].stunTimer = Math.max(heavy[0].stunTimer, 0.4);
+      break;
+    }
+    case "chain_lightning": {
+      const targets = aliveFront.slice(0, 3);
+      applyBurstHitList(state, targets, 38 * (tierMult / 2.5) * burstPowerMult, true, true);
+      for (const e of targets) {
+        if (e.hp > 0) e.stunTimer = Math.max(e.stunTimer, 0.2);
+      }
+      break;
+    }
+    case "spell_buff": {
+      const bonus = tier === "vip" ? 0.70 : tier === "epic" ? 0.50 : tier === "rare" ? 0.32 : 0.20;
+      state.hero.spellBuffTurns = Math.max(state.hero.spellBuffTurns, 2);
+      state.hero.spellBuffBonus = Math.max(state.hero.spellBuffBonus, bonus);
+      break;
+    }
+    case "freeze_nova": {
+      const targets = aliveFront.filter((e) => e.x <= 250);
+      applyBurstHitList(state, targets, 36 * (tierMult / 2.5) * burstPowerMult, true, true);
+      for (const e of state.enemies) {
+        if (e.x <= 250) {
+          e.frozenTimer = Math.max(e.frozenTimer, 2.2 * Math.min(1.5, tierScale));
           e.windupTimer = 0;
           state.quests.frozenOrSlowedTotal += 1;
         }
@@ -179,34 +321,37 @@ function applySingleRoleEffect(state: MatchState, def: CardDef, tier: Rarity): v
         state.events.push({ type: "QUEST_UNLOCKED", detail: { questId: "m_frost_nova" } });
       }
       break;
-    case "spread_fire":
-    case "aoe_fire":
+    }
     case "vip_dragon":
+      applyBurstHitList(state, aliveFront, 145 * burstPowerMult, true, true, 12);
       for (const e of state.enemies) {
-        e.burnTimer = Math.max(e.burnTimer, 2.5);
-        e.burnDps = Math.max(e.burnDps, tier === "vip" ? 18 : 6);
+        e.burnTimer = Math.max(e.burnTimer, 3.0);
+        e.burnDps = Math.max(e.burnDps, 18);
       }
       break;
     case "summon_ranged":
-      spawnAllyFromCard(state, def, "rifleman");
+      spawnAllyFromCard(state, def, "rifleman", tierScale);
       break;
     case "summon_pair":
-      spawnAllyFromCard(state, def, "rifleman");
+      spawnAllyFromCard(state, def, "rifleman", tierScale);
       break;
     case "summon_repair":
-      spawnAllyFromCard(state, def, "engineer");
+      spawnAllyFromCard(state, def, "engineer", tierScale);
       break;
     case "summon_tank":
-      spawnAllyFromCard(state, def, "shield");
+      spawnAllyFromCard(state, def, "shield", tierScale);
       break;
     case "summon_elite":
-      spawnAllyFromCard(state, def, "elite");
+      spawnAllyFromCard(state, def, "elite", tierScale);
       break;
-    case "command_buff":
+    case "command_buff": {
+      const bonus = tier === "vip" ? 0.90 : tier === "epic" ? 0.62 : tier === "rare" ? 0.40 : 0.25;
       state.hero.soldierBuffTurns = Math.max(state.hero.soldierBuffTurns, 1);
+      state.hero.soldierBuffBonus = Math.max(state.hero.soldierBuffBonus, bonus);
       break;
+    }
     case "build_wall": {
-      const add = Math.round(25 * (tier === "common" ? 1 : tier === "rare" ? 1.6 : 2.5));
+      const add = Math.round(25 * TIER_MULTIPLIER[tier]);
       state.wall.hp = Math.min(state.wall.maxHp, state.wall.hp + add);
       state.quests.wallHealBuiltInMatch += add;
       if (state.quests.wallHealBuiltInMatch >= 200 && !state.quests.unlocked.d_mine) {
@@ -216,35 +361,94 @@ function applySingleRoleEffect(state: MatchState, def: CardDef, tier: Rarity): v
       break;
     }
     case "base_shield":
-      state.baseHp = Math.min(state.maxBaseHp, state.baseHp + 40);
+      state.baseHp = Math.min(state.maxBaseHp, state.baseHp + Math.round(40 * tierScale));
       break;
     case "trap_thorns":
       state.traps.push({
         id: state.nextEntityId++, kind: "thorns", x: 120 + (state.traps.length % 4) * 12,
-        damage: 8, charges: 3, slowDuration: 0,
+        damage: Math.round(8 * tierScale * 10) / 10,
+        charges: 3 + (tier === "epic" ? 1 : tier === "vip" ? 2 : 0),
+        slowDuration: 0,
       });
       break;
     case "trap_mine":
       state.traps.push({
         id: state.nextEntityId++, kind: "mine", x: 132 + (state.traps.length % 4) * 12,
-        damage: 32, charges: 1, slowDuration: 0,
+        damage: Math.round(32 * tierScale * 10) / 10,
+        charges: 1,
+        slowDuration: 0,
       });
       break;
     case "trap_slow":
       state.traps.push({
         id: state.nextEntityId++, kind: "mud", x: 116 + (state.traps.length % 4) * 12,
-        damage: 0, charges: 6, slowDuration: 2.0,
+        damage: 0,
+        charges: 6 + (tier === "epic" ? 2 : tier === "vip" ? 4 : 0),
+        slowDuration: Math.round(2.0 * tierScale * 10) / 10,
       });
       break;
-    case "knockback_slam":
-      for (const e of state.enemies) {
-        if (!e.flying && e.x <= 150) {
-          e.x = Math.min(310, e.x + 28);
-          e.stunTimer = Math.max(e.stunTimer, 0.3);
-          e.windupTimer = 0;
-        }
+    case "knockback_slam": {
+      const closeGround = aliveFront.filter((e) => !e.flying && e.x <= 175);
+      applyBurstHitList(state, closeGround, 34 * tierScale * tierBurstMult, true, true, Math.round(30 * Math.min(1.5, tierScale)));
+      for (const e of closeGround) {
+        if (e.hp > 0) e.stunTimer = Math.max(e.stunTimer, 0.4);
       }
       break;
+    }
+    case "perm_weapon_dmg": {
+      const add = Math.round(0.12 * STAT_COMPOUND_MULT[tier] * 100) / 100;
+      state.hero.permWeaponBonus = Math.round((state.hero.permWeaponBonus + add) * 100) / 100;
+      state.events.push({
+        type: "STAT_UPGRADED",
+        detail: { domain: "weapon", label: `+${Math.round(add * 100)}% ST Vũ khí`, totalPct: Math.round(state.hero.permWeaponBonus * 100) },
+      });
+      break;
+    }
+    case "perm_spell_power": {
+      const add = Math.round(0.10 * STAT_COMPOUND_MULT[tier] * 100) / 100;
+      state.hero.permSpellBonus = Math.round((state.hero.permSpellBonus + add) * 100) / 100;
+      state.events.push({
+        type: "STAT_UPGRADED",
+        detail: { domain: "spell", label: `+${Math.round(add * 100)}% Phép`, totalPct: Math.round(state.hero.permSpellBonus * 100) },
+      });
+      break;
+    }
+    case "perm_ally_boost": {
+      const prevMult = 1 + state.hero.permAllyBonus;
+      const add = Math.round(0.08 * STAT_COMPOUND_MULT[tier] * 100) / 100;
+      state.hero.permAllyBonus = Math.round((state.hero.permAllyBonus + add) * 100) / 100;
+      const ratio = (1 + state.hero.permAllyBonus) / prevMult;
+      for (const ally of state.allies) {
+        ally.maxHp = Math.round(ally.maxHp * ratio);
+        ally.hp = Math.min(ally.maxHp, Math.round(ally.hp * ratio));
+        ally.dps = Math.round(ally.dps * ratio * 10) / 10;
+      }
+      state.events.push({
+        type: "STAT_UPGRADED",
+        detail: { domain: "soldier", label: `+${Math.round(add * 100)}% Sức mạnh Lính`, totalPct: Math.round(state.hero.permAllyBonus * 100) },
+      });
+      break;
+    }
+    case "perm_defense_hp": {
+      const mult = STAT_COMPOUND_MULT[tier];
+      const wallAdd = Math.round(25 * mult);
+      const baseAdd = Math.round(20 * mult);
+      state.wall.maxHp += wallAdd;
+      state.wall.hp = Math.min(state.wall.maxHp, state.wall.hp + wallAdd);
+      state.maxBaseHp += baseAdd;
+      state.baseHp = Math.min(state.maxBaseHp, state.baseHp + baseAdd);
+      state.hero.permDefenseHp += wallAdd + baseAdd;
+      state.quests.wallHealBuiltInMatch += wallAdd;
+      if (state.quests.wallHealBuiltInMatch >= 200 && !state.quests.unlocked.d_mine) {
+        state.quests.unlocked.d_mine = true;
+        state.events.push({ type: "QUEST_UNLOCKED", detail: { questId: "d_mine" } });
+      }
+      state.events.push({
+        type: "STAT_UPGRADED",
+        detail: { domain: "defense", label: `+${wallAdd} Tường / +${baseAdd} Căn cứ`, totalHp: state.hero.permDefenseHp },
+      });
+      break;
+    }
     default:
       break;
   }
@@ -274,22 +478,46 @@ export function playCard(state: MatchState, uid: string): { ok: boolean; comboTr
     }
   }
 
-  const spellBoost = def.domain === "spell" && state.hero.spellBuffTurns > 0 ? 1.2 : 1.0;
-  const addedDps = cardCombatDps(def, card.tier, comboMult) * spellBoost;
-  const prevTotal = state.activeCardDps;
-  const prevPierceDps = prevTotal * state.activePierceRatio;
-  state.activeCardDps = prevTotal + addedDps;
-  const newPierceDps = prevPierceDps + (def.pierceArmor ? addedDps : 0);
-  state.activePierceRatio = state.activeCardDps > 0 ? newPierceDps / state.activeCardDps : 0;
+  const spellBoost = def.domain === "spell"
+    ? (1 + state.hero.permSpellBonus) * (state.hero.spellBuffTurns > 0 ? 1 + state.hero.spellBuffBonus : 1.0)
+    : 1.0;
+  const domainPermMult = def.domain === "weapon"
+    ? (1 + state.hero.permWeaponBonus)
+    : def.domain === "soldier"
+      ? (1 + state.hero.permAllyBonus)
+      : 1.0;
 
-  if (def.energyCost <= 2) {
-    state.suppressionSlow = Math.max(0.84, state.suppressionSlow - 0.055);
+  let addedDps = 0;
+  if (def.consumeOnPlay) {
+    applySingleRoleEffect(state, def, card.tier, comboMult, spellBoost);
+    state.consumedCardsCount += 1;
+  } else {
+    // Summon cards deploy persistent AllyUnits; direct offensive cards deliver immediate Burst + sustained DPS
+    const dpsContributionMult = def.summonCount
+      ? (def.role === "summon_repair" ? 0.12 : card.tier === "vip" ? 0.78 : 0.17)
+      : def.domain === "weapon"
+        ? 0.66
+        : def.domain === "spell"
+          ? (def.role === "spell_buff" ? 0.78 : 0.56)
+          : 0.72;
+    const tierSurge = card.tier === "vip" ? 16.0 : card.tier === "epic" ? 2.45 : card.tier === "rare" ? 1.92 : 0.62;
+    addedDps = cardCombatDps(def, card.tier, comboMult) * spellBoost * domainPermMult * dpsContributionMult * tierSurge;
+    const prevTotal = state.activeCardDps;
+    const prevPierceDps = prevTotal * state.activePierceRatio;
+    state.activeCardDps = prevTotal + addedDps;
+    const newPierceDps = prevPierceDps + (def.pierceArmor ? addedDps : 0);
+    state.activePierceRatio = state.activeCardDps > 0 ? newPierceDps / state.activeCardDps : 0;
+
+    if (def.energyCost <= 2) {
+      state.suppressionSlow = Math.max(0.84, state.suppressionSlow - 0.055);
+    }
+
+    applySingleRoleEffect(state, def, card.tier, comboMult, spellBoost);
+
+    // File 06 section 6 / 07 V2: VIP cards require 3 turns recharge after play
+    card.rechargeLeft = card.tier === "vip" ? Math.max(def.recharge, 3) : def.recharge;
+    state.discardPile.push(card);
   }
-
-  applySingleRoleEffect(state, def, card.tier);
-
-  card.rechargeLeft = def.recharge;
-  state.discardPile.push(card);
 
   state.events.push({
     type: "CARD_PLAYED",

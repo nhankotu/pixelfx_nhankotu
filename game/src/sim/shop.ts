@@ -1,10 +1,12 @@
 import {
   CARD_CATALOG,
+  MAX_DECK_SIZE,
+  MIN_DECK_SIZE,
   TIER_COSTS_XU,
   TIER_SELL_REFUND_XU,
   getCardDef,
 } from "./cards.ts";
-import { MAX_ALLIES } from "./deck.ts";
+import { MAX_ALLIES, MAX_HAND_SIZE } from "./deck.ts";
 import { SeededRng } from "./rng.ts";
 import type { CardInstance, MatchState, Rarity, ShopOffer } from "./types.ts";
 
@@ -71,7 +73,9 @@ export function getRerollCostXu(rerollsUsed: number): number {
 }
 
 export function rerollShop(state: MatchState, rng: SeededRng): { ok: boolean; costXu: number; error?: string } {
-  if (state.phase !== "shop") return { ok: false, costXu: 0, error: "Not in shop phase" };
+  if (state.phase !== "shop" && state.phase !== "prep") {
+    return { ok: false, costXu: 0, error: "Trong trận không thể đổi mới bài" };
+  }
   const cost = getRerollCostXu(state.rerollsThisShop);
   if (state.xu < cost) return { ok: false, costXu: cost, error: "Not enough xu to reroll" };
   state.xu -= cost;
@@ -86,7 +90,9 @@ export function buyShopCard(
   offerIndex: number,
   replaceUid?: string,
 ): { ok: boolean; error?: string } {
-  if (state.phase !== "shop") return { ok: false, error: "Not in shop phase" };
+  if (state.phase !== "shop" && state.phase !== "prep" && state.phase !== "wave") {
+    return { ok: false, error: "Match already finished" };
+  }
   const offer = state.shopOffers[offerIndex];
   if (!offer) return { ok: false, error: "Invalid offer index" };
   if (offer.sold) return { ok: false, error: "Offer already sold" };
@@ -97,7 +103,8 @@ export function buyShopCard(
     return { ok: false, error: "Cross-domain offer rejected" };
   }
 
-  // Replace an existing card in draw/discard/hand to maintain clean deck discipline
+  // Replace an existing card only if replaceUid is given, or reject past MAX_DECK_SIZE (25)
+  const totalCards = state.drawPile.length + state.discardPile.length + state.hand.length;
   if (replaceUid) {
     const allPiles = [state.drawPile, state.discardPile, state.hand];
     let removed = false;
@@ -110,6 +117,8 @@ export function buyShopCard(
       }
     }
     if (!removed) return { ok: false, error: "Replacement card uid not found" };
+  } else if (totalCards >= MAX_DECK_SIZE) {
+    return { ok: false, error: `Deck đã đạt tối đa ${MAX_DECK_SIZE} lá (hãy chọn 1 lá để thay hoặc bán bớt)` };
   }
 
   state.xu -= offer.costXu;
@@ -120,14 +129,19 @@ export function buyShopCard(
     tier: offer.tier,
     rechargeLeft: 0,
   };
-  state.discardPile.push(bought);
+  // Put newly purchased card straight into hand (or top of drawPile if hand is full 10/10)
+  if (state.hand.length < MAX_HAND_SIZE) {
+    state.hand.push(bought);
+  } else {
+    state.drawPile.push(bought);
+  }
   state.events.push({ type: "CARD_BOUGHT", detail: { defId: offer.defId, tier: offer.tier, costXu: offer.costXu } });
   return { ok: true };
 }
 
 export function sellCard(state: MatchState, uid: string): { ok: boolean; refundXu: number; error?: string } {
   const totalCards = state.drawPile.length + state.discardPile.length + state.hand.length;
-  if (totalCards <= 12) return { ok: false, refundXu: 0, error: "Cannot sell below 12 cards" };
+  if (totalCards <= MIN_DECK_SIZE) return { ok: false, refundXu: 0, error: `Cannot sell below ${MIN_DECK_SIZE} cards` };
 
   for (const pile of [state.hand, state.discardPile, state.drawPile]) {
     const idx = pile.findIndex((c) => c.uid === uid);
@@ -196,13 +210,17 @@ export function hireAlly(
     shield: { hp: 150, dps: 6, x: 84 },
   }[kind];
 
+  const allyPermMult = 1 + state.hero.permAllyBonus;
+  const scaledHp = Math.round(specs.hp * allyPermMult);
+  const scaledDps = Math.round(specs.dps * allyPermMult * 10) / 10;
+
   state.allies.push({
     id: state.nextEntityId++,
     kind,
     x: specs.x,
-    hp: specs.hp,
-    maxHp: specs.hp,
-    dps: specs.dps,
+    hp: scaledHp,
+    maxHp: scaledHp,
+    dps: scaledDps,
     attackCooldown: 0,
     turnsRemaining: null,
   });

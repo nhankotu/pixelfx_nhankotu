@@ -1,4 +1,9 @@
+import { ENEMY_BASE_STATS } from "./combat.ts";
 import type { Domain, EnemyKind, LevelDef, UnlockQuestId, WaveDef } from "./types.ts";
+
+// Calibrated wave HP & DPS curves balancing fast Wave 1-2 kills + burst cards vs 4/4 KPIs on Lv5+
+const BASE_WAVE_HP = [260, 620, 1140, 1860, 2740, 3820, 4980, 6200, 7550, 8950] as const;
+const BASE_WAVE_DPS = [10, 22, 48, 94, 172, 290, 460, 690, 995, 1390] as const;
 
 function buildWavesForLevel(
   totalWaves: number,
@@ -23,19 +28,43 @@ function buildWavesForLevel(
       return true;
     });
     const activePool = poolForWave.length > 0 ? poolForWave : ["raptor" as EnemyKind];
+    // Weighted swarm: Raptors are ~3x more frequent than heavy T-Rex/Ankylosaurus
+    const weightedPool: EnemyKind[] = [];
+    for (const sp of activePool) {
+      const weight = sp === "raptor" ? 3 : sp === "pterodactyl" ? 2 : 1;
+      for (let k = 0; k < weight; k++) weightedPool.push(sp);
+    }
     for (let i = 0; i < count; i++) {
-      const kind = activePool[i % activePool.length];
+      const kind = weightedPool[i % weightedPool.length];
       counts[kind] += 1;
     }
     const isLastBoss = Boolean(bossKind && w === totalWaves);
-    // V2 wave curve calibrated to 07-thuat-toan-can-bang.md (0.56 early .. 1.06 late)
-    const waveProgression = w <= 5 ? 0.56 + 0.06 * (w - 1) : 0.90 + 0.05 * (w - 6);
+
+    let rawHp = 0;
+    let rawDps = 0;
+    for (const kind of ["raptor", "trex", "pterodactyl", "ankylosaurus"] as const) {
+      const n = counts[kind];
+      if (n > 0) {
+        rawHp += n * ENEMY_BASE_STATS[kind].hp;
+        rawDps += n * ENEMY_BASE_STATS[kind].biteDamage;
+      }
+    }
+    if (isLastBoss && bossKind) {
+      rawHp += ENEMY_BASE_STATS[bossKind].hp * 3.5;
+      rawDps += ENEMY_BASE_STATS[bossKind].biteDamage * 1.8;
+    }
+
+    // Smooth v2 curve: brisk waves 1-4 for crisp VIP tempo, steeper late-wave armor/HP check (waves 6-10)
+    const v2PhaseMult = w <= 5 ? 0.50 + 0.05 * (w - 1) : 0.90 + 0.08 * (w - 6);
+    const targetHp = BASE_WAVE_HP[w - 1] * v2PhaseMult * baseScale;
+    const targetDps = BASE_WAVE_DPS[w - 1] * baseScale;
+
     waves.push({
       wave: w,
       counts,
       hasBoss: isLastBoss,
-      hpScale: Math.round(baseScale * waveProgression * 100) / 100,
-      dpsScale: Math.round((0.8 + 0.06 * w) * 100) / 100,
+      hpScale: Math.round((targetHp / Math.max(1, rawHp)) * 1000) / 1000,
+      dpsScale: Math.round((targetDps / Math.max(1, rawDps)) * 1000) / 1000,
     });
   }
   return waves;
@@ -50,28 +79,28 @@ export const LEVELS: readonly LevelDef[] = [
   {
     id: 1, chapter: 1, name: "Hẻm núi đầu tiên",
     primaryDomain: "weapon", secondaryDomain: null, totalWaves: 5,
-    waves: buildWavesForLevel(5, ["raptor"], 0.85), previewEnabled: false,
+    waves: buildWavesForLevel(5, ["raptor"], 0.38), previewEnabled: false,
   },
   {
     id: 2, chapter: 1, name: "Bệ cao chiến thuật",
     primaryDomain: "weapon", secondaryDomain: null, totalWaves: 6,
-    waves: buildWavesForLevel(6, ["raptor"], 0.92), previewEnabled: false,
+    waves: buildWavesForLevel(6, ["raptor"], 0.46), previewEnabled: false,
   },
   {
     id: 3, chapter: 1, name: "Bóng lớn từ rừng",
     primaryDomain: "weapon", secondaryDomain: null, totalWaves: 7,
-    waves: buildWavesForLevel(7, ["raptor", "trex"], 0.98),
+    waves: buildWavesForLevel(7, ["raptor", "trex"], 0.56),
     questHint: "w_fire_shotgun", previewEnabled: false,
   },
   {
     id: 4, chapter: 1, name: "Đợt cắn xé",
     primaryDomain: "weapon", secondaryDomain: null, totalWaves: 8,
-    waves: buildWavesForLevel(8, ["raptor", "trex"], 1.06), previewEnabled: false,
+    waves: buildWavesForLevel(8, ["raptor", "trex"], 0.72), previewEnabled: false,
   },
   {
     id: 5, chapter: 1, name: "Alpha T-Rex",
     primaryDomain: "weapon", secondaryDomain: null, totalWaves: 10,
-    waves: buildWavesForLevel(10, ["raptor", "trex"], 1.0, "trex"),
+    waves: buildWavesForLevel(10, ["raptor", "trex"], 1.04, "trex"),
     bossKind: "trex", unlocksDeck: "defense", previewEnabled: false,
   },
 
@@ -79,28 +108,28 @@ export const LEVELS: readonly LevelDef[] = [
   {
     id: 6, chapter: 2, name: "Bầu trời rợp cánh",
     primaryDomain: "defense", secondaryDomain: "weapon", totalWaves: 6,
-    waves: buildWavesForLevel(6, ["raptor", "pterodactyl"], 0.92), previewEnabled: false,
+    waves: buildWavesForLevel(6, ["raptor", "pterodactyl"], 0.68), previewEnabled: false,
   },
   {
     id: 7, chapter: 2, name: "Tuyến gai thép",
     primaryDomain: "defense", secondaryDomain: null, totalWaves: 7,
-    waves: buildWavesForLevel(7, ["raptor", "pterodactyl"], 0.98), previewEnabled: false,
+    waves: buildWavesForLevel(7, ["raptor", "pterodactyl"], 0.60), previewEnabled: false,
   },
   {
     id: 8, chapter: 2, name: "Đêm sương mù",
     primaryDomain: "defense", secondaryDomain: null, totalWaves: 8,
-    waves: buildWavesForLevel(8, ["raptor", "trex", "pterodactyl"], 1.04),
+    waves: buildWavesForLevel(8, ["raptor", "trex", "pterodactyl"], 0.74),
     questHint: "d_mine", previewEnabled: false,
   },
   {
     id: 9, chapter: 2, name: "Vây hãm 2 tầng",
     primaryDomain: "defense", secondaryDomain: "weapon", totalWaves: 9,
-    waves: buildWavesForLevel(9, ["raptor", "trex", "pterodactyl"], 1.12), previewEnabled: false,
+    waves: buildWavesForLevel(9, ["raptor", "trex", "pterodactyl"], 0.74), previewEnabled: false,
   },
   {
     id: 10, chapter: 2, name: "Bão cánh sắt",
     primaryDomain: "defense", secondaryDomain: "weapon", totalWaves: 10,
-    waves: buildWavesForLevel(10, ["raptor", "trex", "pterodactyl"], 1.04, "pterodactyl"),
+    waves: buildWavesForLevel(10, ["raptor", "trex", "pterodactyl"], 0.68, "pterodactyl"),
     bossKind: "pterodactyl", unlocksDeck: "spell", questHint: "m_dragon_fire", previewEnabled: false,
   },
 
@@ -108,28 +137,28 @@ export const LEVELS: readonly LevelDef[] = [
   {
     id: 11, chapter: 3, name: "Mai đá",
     primaryDomain: "spell", secondaryDomain: null, totalWaves: 6,
-    waves: buildWavesForLevel(6, ["raptor", "ankylosaurus"], 0.95), previewEnabled: false,
+    waves: buildWavesForLevel(6, ["raptor", "ankylosaurus"], 0.84), previewEnabled: false,
   },
   {
     id: 12, chapter: 3, name: "Mạch nguyên tố",
     primaryDomain: "spell", secondaryDomain: null, totalWaves: 7,
-    waves: buildWavesForLevel(7, ["raptor", "ankylosaurus", "pterodactyl"], 1.02), previewEnabled: false,
+    waves: buildWavesForLevel(7, ["raptor", "ankylosaurus", "pterodactyl"], 0.84), previewEnabled: false,
   },
   {
     id: 13, chapter: 3, name: "Nhịp chờ nạp",
     primaryDomain: "spell", secondaryDomain: null, totalWaves: 8,
-    waves: buildWavesForLevel(8, ["trex", "ankylosaurus"], 1.08),
+    waves: buildWavesForLevel(8, ["trex", "ankylosaurus"], 0.90),
     questHint: "m_frost_nova", previewEnabled: false,
   },
   {
     id: 14, chapter: 3, name: "Sét trên cao nguyên",
     primaryDomain: "spell", secondaryDomain: null, totalWaves: 9,
-    waves: buildWavesForLevel(9, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 1.15), previewEnabled: false,
+    waves: buildWavesForLevel(9, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 0.80), previewEnabled: false,
   },
   {
     id: 15, chapter: 3, name: "Armored Rex",
     primaryDomain: "spell", secondaryDomain: null, totalWaves: 10,
-    waves: buildWavesForLevel(10, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 1.08, "ankylosaurus"),
+    waves: buildWavesForLevel(10, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 0.78, "ankylosaurus"),
     bossKind: "ankylosaurus", unlocksDeck: "soldier", previewEnabled: false,
   },
 
@@ -137,30 +166,30 @@ export const LEVELS: readonly LevelDef[] = [
   {
     id: 16, chapter: 4, name: "Doanh trại tiền tuyến",
     primaryDomain: "soldier", secondaryDomain: null, totalWaves: 7,
-    waves: buildWavesForLevel(7, ["raptor", "trex"], 1.0), previewEnabled: false,
+    waves: buildWavesForLevel(7, ["raptor", "trex"], 0.84), previewEnabled: false,
   },
   {
     id: 17, chapter: 4, name: "Đội kỹ sư",
     primaryDomain: "soldier", secondaryDomain: null, totalWaves: 8,
-    waves: buildWavesForLevel(8, ["raptor", "trex", "pterodactyl"], 1.06),
+    waves: buildWavesForLevel(8, ["raptor", "trex", "pterodactyl"], 0.78),
     questHint: "w_sniper", previewEnabled: false,
   },
   {
     id: 18, chapter: 4, name: "Hợp lực cấp cao",
     primaryDomain: "soldier", secondaryDomain: null, totalWaves: 9,
-    waves: buildWavesForLevel(9, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 1.14),
+    waves: buildWavesForLevel(9, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 0.78),
     questHint: "s_elite", previewEnabled: false,
   },
   {
     id: 19, chapter: 4, name: "Trước cơn đại hồng thủy",
     primaryDomain: "weapon", secondaryDomain: null, totalWaves: 10,
-    waves: buildWavesForLevel(10, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 1.16),
+    waves: buildWavesForLevel(10, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 0.82),
     previewEnabled: true,
   },
   {
     id: 20, chapter: 4, name: "Vua Kỷ Phấn Trắng",
     primaryDomain: "weapon", secondaryDomain: null, totalWaves: 10,
-    waves: buildWavesForLevel(10, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 1.18, "trex"),
+    waves: buildWavesForLevel(10, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 0.78, "trex"),
     bossKind: "trex", previewEnabled: true,
   },
 ];

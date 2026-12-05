@@ -13,9 +13,11 @@ Thuộc project: **Thiết kế đồ họa game (`goal_44e54aba8933`)** — tá
 |---|---|---|
 | **Game làm trước (`#1`)** | Thủ căn cứ màn hình ngang 16:9 + Hệ bài | Đã có luật `06`, simulator `07` và kho VFX `pixelfx` khớp trực tiếp |
 | **Nền tảng & Engine (`#4`, `#8`, `#27`)** | Web HTML5 / TypeScript + Canvas (`esbuild`) | Dùng thẳng mã nguồn `pixelfx` trong repo, chơi thử ngay trên PC & mobile không cần cài |
-| **Góc nhìn & Chủ đề (`#10`, `#26`)** | 2D side-view `320×180` (tile `16×16`) + 4 loài Khủng long | Đọc tình huống trong 3 giây; chỉ xét nâng cấp 2.5D sau khi bản 2D đạt KPI |
+| **Góc nhìn & Chủ đề (`#10`, `#26`)** | Góc nhìn 3/4 2.5D HD (`1280×720`, 16:9) Bối cảnh Tiền sử + 4 loài Khủng long | Sân đất đỏ tiền sử & rừng dương xỉ 3/4, nhân vật/khủng long/25 thẻ bài vẽ minh họa sắc nét + VFX bắn/phép `pixelfx` tốc độ cao + burst impact mạnh (`v1 — cần test tiếp`, cập nhật 2026-12-05) |
 | **Phạm vi MVP (`#9`)** | Gộp thống nhất: Hệ bài (4 deck chuyên, **1 loại tiền: `xu`**) + Cận chiến/Súng + 4 loài địch + 20 màn đầu | Loại bỏ hoàn toàn đơn vị `lon` của bản nháp `05` để tránh lệch kinh tế |
 | **Luật lõi Hệ bài (`#11`, `#12`, `#13`)** | Deck `20` lá, tay tối đa `7` lá (rút tới `5` lá đầu turn); **VIP chỉ từ Merge 2 lá Sử thi hoặc Nhiệm vụ** | Không bán VIP ở shop; A/B simulator 1.000 trận cho thấy win rate 1 trận tương đương (`27,0%` vs `27,6%`), ưu tiên chiều sâu merge |
+| **Nhịp trận & Thời lượng (`#2`, `#3`)** | `2–4` phút/màn (`~15–20s`/đợt); real-time trong đợt + làm chậm `~25%` khi giữ/chọn bài hoặc Merge, nghỉ ở Shop | Giữ kịch tính hành động trên PC/Mobile nhưng đủ thời gian đọc và gộp bài không mỏi |
+| **Đường sống khi yếu (`#7`)** | Cứu nguy `1 lần/trận`: căn cứ dưới `30%` HP (`< 180 HP`) hồi ngay `+2` Năng lượng & đẩy lùi + choáng địch sát tường | Hạn chế thua oan do chuỗi bài xấu mà không phá trần cân bằng |
 
 ### Trả lời 3 câu kiểm tra bản ráp (`08-phieu-rap.md` mục 6)
 - **(a) Nếu bỏ hết phần bắn súng đơn thuần, game còn gì để chơi?** Còn bài toán chiến thuật thực sự: chọn 1/4 deck chuyên, quản lý năng lượng (`3`/turn, tối đa `10`), giữ bài trên tay `7` lá để **Merge 2→1** tạo bài Sử thi/VIP, canh hồi nạp `recharge`, và phối hợp combo cùng hệ `+25%`.
@@ -38,7 +40,8 @@ flowchart LR
     C -- "Du 10 dot" --> M["Thang man: Mo khoa nhiem vu bai + tien sang man tiep (20 man)"]
 ```
 
-- **Quy tắc trong đợt:** Đầu mỗi đợt hồi `3` năng lượng (tối đa `10`) và rút thêm cho đủ `5` lá trên tay (giới hạn tay `7` lá; nếu tay đã có `>= 5` lá nhờ giữ bài chờ Merge thì không rút thêm).
+- **Quy tắc trong đợt:** Đầu mỗi đợt hồi `3` năng lượng (tối đa `10`) và rút thêm cho đủ `5` lá trên tay (giới hạn tay `7` lá; nếu tay đã có `>= 5` lá nhờ giữ bài chờ Merge thì không rút thêm). Trong lúc giữ/chọn bài hoặc Merge, tốc độ trận làm chậm còn `25%` (`0.25x`).
+- **Cứu nguy 1 lần/trận:** Lần đầu tiên căn cứ tụt dưới `30%` HP (`< 180 HP`), kích hoạt hồi ngay `+2` Năng lượng và đẩy lùi + làm choáng ngắn địch áp sát tường/căn cứ.
 - **Merge trực tiếp trên tay:** `2` lá **giống tên + cùng cấp** (`Thường + Thường -> Hiếm`, `Hiếm + Hiếm -> Sử thi`, `Sử thi + Sử thi -> VIP`) gộp thành `1` lá cấp cao hơn, tăng sức mạnh theo hệ số `1,0 -> 1,6 -> 2,5 -> 3,5` (`v1`).
 - **Thưởng qua đợt:** Nhận `20 + 5 × số_đợt` `xu` + `xu` hạ địch (`+2` thường / `+10` to / `+50` boss), rút `1` lá thưởng miễn phí (`70%` Thường / `25%` Hiếm / `5%` Sử thi / `0%` VIP), kỹ sư sửa `+20` máu căn cứ (không vượt mức tối đa `600`).
 - **Shop giữa đợt:** Hiển thị `3` lá (`61%` Thường `30 xu` / `29%` Hiếm `70 xu` / `10%` Sử thi `150 xu` / `0%` VIP). Đổi mới shop: lần 1 miễn phí, lần 2 tốn `10 xu`, lần 3 tốn `20 xu` (`+10 xu` mỗi lần).
@@ -115,8 +118,9 @@ Tuân thủ **100% quy tắc cứng (`AGENTS.md` mục 3)**:
 | **Pterodactyl** | `24×16` | `15` | Vừa (`40 px/s`) | **Bay trên cao, vượt qua tường**; buộc ngắm lên hoặc dùng súng tỉa/sét | `spawn/shatter-death` |
 | **Ankylosaurus** | `24×16` | `40` | Rất chậm (`12 px/s`) | **Giáp giảm 50% đạn thường**; cần nổ, phép, đạn xuyên hoặc nhát combo thứ 3 để phá giáp | `impacts/shield-block`, `status/stunned` |
 
-### Nhân vật chính & Địa hình (`320×180`, tile `16×16`)
-- **Không gian căn cứ:** Căn cứ nằm `3` cột trái (`x: 0..48`), nhân vật di chuyển `x: 16..80`, có `1` bệ cao (`+20%` tầm bắn & góc thuận lợi bắn `Pterodactyl`) và vùng hào/bẫy phía trước tường (`x: 96..160`).
+### Nhân vật chính & Địa hình (3/4 2.5D HD `1280×720` Tiền sử, chiếu từ không gian logic `0..320`)
+- **Không gian căn cứ:** Lõi mô phỏng giữ nguyên tọa độ logic `0..320` (`BASE_X = 48`, `WALL_X = 92`) để bảo toàn KPI Monte Carlo, còn lớp hiển thị dựng trên sân **nền đất tiền sử 3/4 `1280×720`** (đường mòn đất đỏ, vách đá dương xỉ, tiền đồn gỗ/đá & chòi gác cao bên trái, rào gỗ vót nhọn 3/4 và Y-sorting chiều sâu) kết hợp sprite vẽ minh họa và lớp `pixelfx` (`480×270` tốc độ cao) cho hiệu ứng bắn, chém, phép thuật.
+- **Tiến hóa vũ khí trực quan:** 6 mẫu súng/vũ khí góc 3/4 (`Súng trường`, `Tiểu liên`, `Shotgun`, `Shotgun Lửa`, `Súng tỉa Xuyên`, `Quét kiếm nặng`) biến hình rõ rệt theo 4 cấp độ hiếm (`Thường → Hiếm → Sử thi → VIP`) trên tay nhân vật kèm vỏ đạn bật trên nền 2.5D và tia đạn/laser/phụt lửa theo góc làn.
 - **Cận chiến nền:** Combo `3` nhát (`6 -> 6 -> 12` sát thương, nhát 3 khựng địch `0,14s` bằng `moves/sword-combo`, hồi `+1` năng lượng; đủ 3 combo mở 1 đòn quét rộng `15` sát thương + đẩy lùi `16 px`).
 - **Thống nhất tiền tệ:** Chỉ dùng **`xu`** trong toàn bộ game (`06-he-bai.md`). Các bảng giá `lon` trong `05-dino-defence-ngang.md` được loại bỏ hoàn toàn khi gộp MVP.
 
@@ -211,8 +215,8 @@ flowchart LR
 | Milestone | Mục tiêu chính | Sản phẩm bàn giao | Tiêu chí nghiệm thu (Exit Criteria) |
 |---|---|---|---|
 | **M0** *(Đã xong)* | Chuẩn hóa repo, rules & kế hoạch | Đủ 313 file `pixelfx`, `AGENTS.md`, `game-balance-sim`, `pixel-art-assets`, file `09` | CLI `pixelfx` chạy sạch, simulator chạy được với seed cố định |
-| **M1** | Lõi thuật toán & Cân bằng V2 | Nâng cấp `can-bang-bai-simulator.py` (Merge + sát thương theo con) + `game/src/sim/` headless TS + unit test | Đạt đủ 4 KPI ở `1.000` trận: `20–30% / 45–55% / 70–80%`, `t_weak / t_vip >= 2.0x`, `xui < 15%`, 0 lá OP/chết |
-| **M2** | Prototype Chơi được (Canvas + `pixelfx`) | Vòng trận hoàn chỉnh `320×180`, 1 deck Vũ khí + cận chiến 3 nhát + 4 loài địch + Merge + Shop `xu` (Màn 1–5) | Chạy mượt `60 FPS` trên trình duyệt, `hit-stop` khớp `act.hits`, zero lỗi console |
+| **M1** *(Đã xong)* | Lõi thuật toán & Cân bằng V2 | Simulator Python V2 + lõi `game/src/sim/` (`10/10` test) + `game/tools/benchmark-sim.ts` (`4` Deck & `20` Màn) | Đạt 4/4 KPI ở `1.000` trận cả Python (`2.04x`) lẫn `engine.ts` (`seed=42`: `22.8%/47.2%/79.2%`, `2.02x`, `152.9s/131.6s`; `seed=99`: `21.4%/52.4%/79.2%`, `2.08x`), `0` lá OP/chết |
+| **M2** *(Đã xong)* | Prototype Chơi được (Canvas + `pixelfx`) | `game/index.html`, `pixel-sprites.ts`, `fx-pool.ts`, `renderer.ts` (`320×180`), `main.ts`, `serve-game.mjs` & `build-game.mjs` (`dist/`), mở đủ `4` Deck & `20` Màn | `test:sim` (`10/10`), `test:render` (`3/3`), `build:game` PASS; kiểm thử trình duyệt thật `0` lỗi console/network |
 | **M3** | Đủ 4 Deck chuyên & Chiến dịch 20 màn | Toàn bộ 24 lá bài, hệ thống nhiệm vụ mở khóa, 4 chương (20 màn đầu), UI chọn deck & xem trước sóng | Pass mô phỏng 20 màn không kẹt logic; không vi phạm quy tắc 1 việc/lá |
 | **M4** | Đánh bóng 3 giây & Âm thanh Retro | Sprite pixel hoàn chỉnh theo `PAL`, hiệu ứng UI `pixelfx`, Web Audio 8-bit SFX, responsive PC + chạm Mobile | Đọc rõ tình huống trong `3` giây; test trên cả desktop và màn hình mobile hẹp |
 | **M5** | Playtest thật & Chốt phát hành Web | Playtest `3–5` người thật (ghi 3 câu hỏi `01-nguyen-tac-thuat-toan.md`), tinh chỉnh số vòng cuối, build `dist/` | Người chơi hiểu luật `< 60s`, muốn chơi tiếp sau màn 5; chốt các mục mở còn lại ở `08` |
@@ -222,9 +226,8 @@ flowchart LR
 ## 10. Rủi ro, Các mục vẫn giữ mở & Kiểm soát Phạm vi
 
 ### Các mục còn giữ `[CHƯA CHỐT]` trong `tai-lieu-github/08-phieu-rap.md`
-Giữ nguyên trạng thái trống (sẽ chốt trong M1–M5 dựa trên số liệu & playtest):
-- Câu `#2, #3`: Độ dài chuẩn 1 màn & mức độ pha giữa real-time hành động với nhịp nghỉ giữa đợt.
-- Câu `#5, #6, #7`: Câu mô tả 1 phút đầu, điểm khác 3 giây cuối cùng để quảng bá, và cơ chế cứu cánh cho người yếu.
+Giữ nguyên trạng thái trống (sẽ chốt trong M4–M5 dựa trên playtest thật):
+- Câu `#5, #6`: Câu mô tả 1 phút đầu và điểm khác 3 giây cuối cùng để quảng bá.
 - Câu `#14, #15, #16`: Độ khó nhiệm vụ `Rồng lửa` (thắng Màn 10 hay thắng bất kỳ màn 10 đợt), tên/nhóm cuối cùng của 4 deck chuyên, và bộ tham số cân bằng vòng 2 chính thức.
 - Toàn bộ nhánh Puzzle (`#17–#19`) và War (`#20–#25`) — **tạm đóng**, không đụng tới trong MVP này.
 

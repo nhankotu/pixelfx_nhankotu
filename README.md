@@ -1,3 +1,28 @@
+# Thủ Căn Cứ Khủng Long + Hệ Bài (`2.5D HD Web Prototype`)
+
+Game phòng thủ căn cứ màn hình ngang `16:9` kết hợp **4 Deck thẻ bài chuyên biệt (`29` lá)**, cơ chế **Gộp bài `2→1` (`Thường → Hiếm → Sử thi → VIP`)**, hiệu ứng pixel `pixelfx` thời gian thực và cân bằng Monte Carlo đạt **`4/4 KPI`**.
+
+- **Chơi thử trực tuyến (GitHub Pages):** `https://nhankotu.github.io/pixelfx_nhankotu/game/` *(bật **Settings → Pages → Source: GitHub Actions** trên GitHub để auto-deploy mỗi khi push `main`)*
+- **Kho hiệu ứng gốc `pixelfx` (`244` VFX):** `https://nhankotu.github.io/pixelfx_nhankotu/gallery/`
+- **Chạy local:**
+  ```bash
+  npm install
+  npm run dev:game        # Mở http://127.0.0.1:8090/game/
+  ```
+- **Kiểm thử & Benchmark:**
+  ```bash
+  npm run test:sim        # 11/11 unit & integration tests
+  npm run test:render     # 3/3 render & VFX budget tests
+  npm run sim:engine      # 1.000 trận/mức x 3 preset (4/4 KPI)
+  npm run build:game      # Build bản tĩnh vào dist/
+  ```
+- **Tài liệu thiết kế & cơ chế (`tai-lieu-github/`):**
+  - [10 — Cơ chế Gameplay & Hướng dẫn chơi](tai-lieu-github/10-co-che-gameplay-va-huong-dan-choi.md)
+  - [11 — Sổ tay 29 Thẻ bài & 4 Loài khủng long](tai-lieu-github/11-so-tay-29-the-bai-va-4-khung-long.md)
+  - [12 — Review Bố cục UI/UX](tai-lieu-github/12-review-bo-cuc-ui-ux.md)
+
+---
+
 <p align="center">
   <img src="docs/readme/montage.gif" width="800" alt="A grid of pixel art effects playing at once: a campfire, a burning skull, a waterfall, a plasma ball, a portal, a tornado and more.">
 </p>

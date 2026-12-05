@@ -16,7 +16,11 @@
     "render": "node tools/render.mjs",
     "check": "node tools/check.mjs",
     "gallery": "node tools/serve.mjs",
-    "test:sim": "node --test game/tests/sim.test.ts",
+    "dev:game": "node game/tools/serve-game.mjs",
+    "build:game": "node game/tools/build-game.mjs",
+    "test:sim": "node --experimental-strip-types --test game/tests/sim.test.ts",
+    "test:render": "node --experimental-strip-types --test game/tests/render.test.ts",
+    "sim:engine": "node --experimental-strip-types game/tools/benchmark-sim.ts",
     "sim:balance": "python skills/game-balance-sim/scripts/can-bang-bai-simulator.py --runs 1000 --seed 42"
   },
   "devDependencies": {

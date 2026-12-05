@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Thủ Căn Cứ Khủng Long + Hệ Bài (2.5D HD Prototype)</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top 3-second readable HUD + quick level/deck selector -->
+    <header class="hud-bar">
+      <div class="hud-group hud-vitals">
+        <div class="stat-pill" title="Máu Căn cứ (dưới 30% kích hoạt Cứu nguy 1 lần/trận)">
+          <span class="stat-label">Căn cứ</span>
+          <div class="bar-wrap"><div id="base-hp-fill" class="bar-fill hp"></div></div>
+          <span id="base-hp-text" class="stat-val">600/600</span>
+          <span id="emergency-badge" class="badge ready">Cứu nguy</span>
+        </div>
+        <div class="stat-pill" title="Máu Tường phòng thủ (x=92)">
+          <span class="stat-label">Tường</span>
+          <div class="bar-wrap short"><div id="wall-hp-fill" class="bar-fill wall"></div></div>
+          <span id="wall-hp-text" class="stat-val">40/120</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Đợt</span>
+          <span id="wave-text" class="stat-val accent">1/5</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Xu</span>
+          <span id="xu-text" class="stat-val gold">40</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">⚡ NL</span>
+          <span id="energy-text" class="stat-val cyan">3/10</span>
+        </div>
+        <div id="perm-stat-pill" class="stat-pill perm-pill" title="Chỉ số nhân vật cộng vĩnh viễn trong trận từ thẻ Cường hóa">
+          <span class="stat-label">⬆ Cường hóa</span>
+          <span id="perm-stat-text" class="stat-val gold">+0%</span>
+        </div>
+        <div id="weapon-pill" class="stat-pill weapon-pill common" title="Vũ khí 3/4 đang cầm & cấp nâng cấp hiện tại">
+          <span class="stat-label">🔫 Súng</span>
+          <span id="weapon-text" class="stat-val">Súng trường · Thường</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-controls">
+        <label class="ctrl-select">
+          <span>Màn</span>
+          <select id="level-select" aria-label="Chọn màn chơi"></select>
+        </label>
+        <label class="ctrl-select">
+          <span>Deck</span>
+          <select id="deck-select" aria-label="Chọn deck chuyên">
+            <option value="weapon">Vũ khí</option>
+            <option value="defense">Phòng thủ</option>
+            <option value="spell">Phép</option>
+            <option value="soldier">Quân lính</option>
+          </select>
+        </label>
+        <button id="btn-view-deck" class="btn-sm btn-deck-hud" type="button" title="Xem toàn bộ thẻ bài trong Deck (Phím B)">🃏 Bộ bài (<span id="hud-deck-count">12</span>)</button>
+        <button id="btn-hud-guide" class="btn-sm btn-guide-hud" type="button" title="Mở Hướng dẫn chơi (Phím H)">❓ Hướng dẫn</button>
+        <button id="btn-speed" class="btn-sm" type="button">1x</button>
+        <button id="btn-pause" class="btn-sm" type="button">Tạm dừng</button>
+        <button id="btn-restart" class="btn-sm warn" type="button">Chơi lại</button>
+      </div>
+    </header>
+
+    <!-- Main 16:9 2.5D HD canvas stage -->
+    <main class="stage-wrap">
+      <div class="stage-frame">
+        <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+        <!-- Minimal status strip over top-right of canvas -->
+        <div class="stage-overlay-info">
+          <span id="wave-preview-chip" class="chip">Đang tải...</span>
+          <span id="weapon-chip" class="chip weapon-chip common">Súng trường · Thường</span>
+          <span id="bullettime-chip" class="chip slow hidden">NGẮM CHẬM 25% (Q)</span>
+          <span id="combo-chip" class="chip combo hidden">COMBO HỆ +25%</span>
+        </div>
+
+        <!-- Non-blocking Pre-Match / Minimized Inter-Wave Prep Bar -->
+        <div id="prep-banner" class="prep-banner hidden" aria-label="Chuẩn bị trước trận">
+          <div class="prep-banner-copy">
+            <strong id="prep-banner-title">Chuẩn Bị Trước Trận — Đợt 1</strong>
+            <span id="prep-banner-sub" class="muted">Ghép bài ⚡ Gộp 2→1 ở khay dưới hoặc mở Cửa hàng trước khi xuất kích.</span>
+          </div>
+          <div class="prep-banner-actions">
+            <button id="btn-prep-guide" class="btn-action btn-guide-accent" type="button">❓ Hướng dẫn <kbd>H</kbd></button>
+            <button id="btn-prep-shop" class="btn-action" type="button">🛒 Cửa hàng <kbd>M</kbd></button>
+            <button id="btn-start-battle" class="btn-primary" type="button">⚔ VÀO TRẬN <kbd>Enter</kbd></button>
+          </div>
+        </div>
+
+        <!-- Inter-wave / Prep / Mid-wave Shop Overlay -->
+        <section id="shop-modal" class="modal hidden" aria-label="Cửa hàng giữa đợt">
+          <div class="modal-card">
+            <div class="modal-head">
+              <div>
+                <h2 id="shop-title">Cửa Hàng Giữa Đợt</h2>
+                <p id="shop-subtitle" class="muted"></p>
+              </div>
+              <div class="shop-head-right">
+                <button id="btn-minimize-shop" class="btn-action" type="button">👁 Xem Sân & Ghép (M)</button>
+                <button id="btn-shop-view-deck" class="btn-action" type="button">🃏 Xem Bộ bài</button>
+                <div class="shop-xu-box">Xu: <strong id="shop-xu-val">0</strong></div>
+              </div>
+            </div>
+
+            <div class="shop-section-label">3 Lá Chào Bán (61% Thường / 29% Hiếm / 10% Sử thi / 0% VIP)</div>
+            <div id="shop-offers" class="shop-offers"></div>
+
+            <div class="shop-actions-row">
+              <button id="btn-reroll" class="btn-action" type="button">Đổi mới (0 xu)</button>
+              <button id="btn-repair-wall" class="btn-action" type="button">Sửa tường +25 HP (15 xu)</button>
+              <button id="btn-hire-rifleman" class="btn-action" type="button">Lính bắn (40 xu)</button>
+              <button id="btn-hire-engineer" class="btn-action" type="button">Kỹ sư (40 xu)</button>
+              <button id="btn-hire-shield" class="btn-action" type="button">Lính khiên (60 xu)</button>
+            </div>
+
+            <details id="sell-drawer" class="sell-drawer">
+              <summary>🃏 Thẻ bài hiện có trong Deck (<span id="deck-count-text">12</span>/25 lá, tối thiểu 8) — Bấm thẻ để chọn lá thay thế hoặc Bán</summary>
+              <div id="sell-list" class="sell-list shop-deck-grid"></div>
+            </details>
+
+            <div class="modal-foot">
+              <div id="shop-status-msg" class="status-msg"></div>
+              <button id="btn-next-wave" class="btn-primary" type="button">VÀO ĐỢT TIẾP THEO (Enter)</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Match Won / Lost Overlay -->
+        <section id="result-modal" class="modal hidden" aria-label="Kết quả trận đấu">
+          <div class="modal-card result-card">
+            <h2 id="result-title">Chiến Thắng!</h2>
+            <p id="result-summary" class="muted"></p>
+            <div id="result-unlocks" class="unlock-list"></div>
+            <div class="modal-foot">
+              <button id="btn-retry-level" class="btn-action" type="button">Chơi lại màn này</button>
+              <button id="btn-next-level" class="btn-primary" type="button">Sang màn tiếp theo</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Bottom controls + 5..7 card hand -->
+    <footer class="bottom-deck-area">
+      <div class="action-pad">
+        <div class="move-pad">
+          <button id="btn-left" class="btn-pad" type="button">◀ Trái <kbd>A</kbd></button>
+          <button id="btn-right" class="btn-pad" type="button">▶ Phải <kbd>D</kbd></button>
+          <button id="btn-platform" class="btn-pad" type="button">▲ Bệ cao <kbd>W</kbd></button>
+          <button id="btn-melee" class="btn-pad attack" type="button">⚔ Chém <span id="melee-step-text">1/3</span> <kbd>Space</kbd></button>
+          <button id="btn-slowmo" class="btn-pad" type="button">🎯 Ngắm chậm <kbd>Q</kbd></button>
+        </div>
+        <div class="tactical-right">
+          <span id="ally-info-text" class="ally-pill">🛡️ Lính 0/6</span>
+          <button id="btn-open-deck-bar" class="btn-pad btn-deck-pill" type="button" title="Mở xem toàn bộ thẻ bài trong Deck (Phím B)">🃏 Deck (12) <kbd>B</kbd></button>
+          <button id="btn-open-shop" class="btn-pad shop-pad-btn" type="button" title="Mở Cửa hàng mua bài (trong trận không đổi mới được, phím M)">🛒 Cửa hàng <kbd>M</kbd></button>
+          <button id="btn-open-guide" class="btn-pad guide-pad-btn" type="button" title="Mở bảng Hướng dẫn chơi &amp; khắc chế khủng long (Phím H)">❓ Hướng dẫn <kbd>H</kbd></button>
+        </div>
+      </div>
+
+      <div class="deck-hand-row">
+        <button id="btn-draw-pile" class="pile-stack draw-pile domain-weapon" type="button" title="Rút thêm 1 lá (tốn ⚡1 NL, phím R) hoặc xem Chồng rút">
+          <div class="pile-card-inner">
+            <span id="draw-pile-icon" class="pile-domain-icon">🔫</span>
+            <span id="draw-pile-count" class="pile-count">7</span>
+            <span class="pile-label">CHỒNG RÚT</span>
+            <span id="draw-pile-sub" class="pile-sub">⚡1 Rút +1</span>
+          </div>
+        </button>
+
+        <div id="hand-tray" class="hand-tray" aria-label="Bài trên tay"></div>
+
+        <button id="btn-discard-pile" class="pile-stack discard-pile empty" type="button" title="Xem Chồng bài bỏ (Phím B)">
+          <div id="discard-pile-preview" class="pile-discard-preview"></div>
+          <div class="pile-card-overlay">
+            <span id="discard-pile-count" class="pile-count">0</span>
+            <span class="pile-label">CHỒNG BỎ</span>
+          </div>
+        </button>
+      </div>
+    </footer>
+
+    <section id="deck-modal" class="deck-modal-backdrop hidden" aria-label="Bộ bài hiện tại">
+      <div class="deck-modal-card">
+        <div class="modal-head">
+          <div>
+            <h2 id="deck-modal-title">🃏 Bộ Bài Chuyên: Vũ khí (20 lá)</h2>
+            <p id="deck-modal-subtitle" class="muted"></p>
+          </div>
+          <button id="btn-close-deck" class="btn-sm warn" type="button">✕ Đóng (Esc)</button>
+        </div>
+
+        <div id="deck-tabs" class="deck-tabs" role="tablist">
+          <button type="button" class="deck-tab active" data-tab="all">Bộ bài hiện tại (<span id="tab-count-all">20</span>)</button>
+          <button type="button" class="deck-tab" data-tab="draw">Chồng rút (<span id="tab-count-draw">15</span>)</button>
+          <button type="button" class="deck-tab" data-tab="hand">Trên tay (<span id="tab-count-hand">5</span>)</button>
+          <button type="button" class="deck-tab" data-tab="discard">Chồng bỏ (<span id="tab-count-discard">0</span>)</button>
+          <button type="button" class="deck-tab" data-tab="catalog">Thư viện 4 Hệ (29)</button>
+        </div>
+
+        <div id="catalog-subbar" class="catalog-subbar hidden">
+          <div id="catalog-domain-tabs" class="catalog-domain-tabs">
+            <button type="button" class="domain-pill active" data-domain="weapon">🔫 Vũ khí (7)</button>
+            <button type="button" class="domain-pill" data-domain="defense">🏰 Phòng thủ (7)</button>
+            <button type="button" class="domain-pill" data-domain="spell">🔥 Phép (8)</button>
+            <button type="button" class="domain-pill" data-domain="soldier">🛡️ Quân lính (7)</button>
+          </div>
+          <button id="btn-use-catalog-domain" class="btn-primary btn-sm" type="button">Chơi Deck hệ này</button>
+        </div>
+
+        <div id="deck-modal-grid" class="deck-modal-grid"></div>
+      </div>
+    </section>
+
+    <section id="guide-modal" class="deck-modal-backdrop hidden" aria-label="Hướng dẫn chơi game">
+      <div class="deck-modal-card guide-modal-card">
+        <div class="modal-head">
+          <div>
+            <h2>📖 Hướng Dẫn Chơi — Thủ Căn Cứ Khủng Long &amp; Hệ Bài</h2>
+            <p class="muted">Nắm trọn luật chơi trong 30 giây · Trận đấu tự động tạm dừng khi mở bảng này</p>
+          </div>
+          <button id="btn-close-guide" class="btn-sm warn" type="button">✕ Đóng (Esc)</button>
+        </div>
+
+        <div id="guide-tabs" class="deck-tabs" role="tablist">
+          <button type="button" class="deck-tab guide-tab active" data-gtab="loop">🎯 Luật chơi &amp; Nhịp trận</button>
+          <button type="button" class="deck-tab guide-tab" data-gtab="cards">🃏 Hệ Bài &amp; Gộp 2→1</button>
+          <button type="button" class="deck-tab guide-tab" data-gtab="dinos">🦖 4 Khủng Long &amp; Khắc Chế</button>
+          <button type="button" class="deck-tab guide-tab" data-gtab="controls">⌨️ Phím Tắt &amp; Mẹo</button>
+        </div>
+
+        <div id="guide-body" class="guide-body"></div>
+
+        <div class="guide-foot">
+          <span class="muted">Mẹo: Nhấn phím <kbd>H</kbd> hoặc <kbd>?</kbd> bất kỳ lúc nào để mở lại bảng Hướng dẫn</span>
+          <button id="btn-guide-got-it" class="btn-primary" type="button">👍 Đã hiểu — Vào chiến!</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="fx-card-layer" class="fx-card-layer" aria-hidden="true"></div>
+  </div>
+
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

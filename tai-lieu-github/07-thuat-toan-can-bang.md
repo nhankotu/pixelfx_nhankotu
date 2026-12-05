@@ -101,3 +101,26 @@ python skills/game-balance-sim/scripts/can-bang-bai-simulator.py --runs 1000 --s
 | `--seed 99` | `24.1%` (`180.2s`) | `46.9%` (`141.8s`) | `76.4%` (`88.6s`) | **`2.03x`** (`PASS`) | `0.0–0.2%` (`PASS`) | `0` (`PASS`) |
 
 Tỷ lệ rút shop qua `10.000` lần kiểm tra: `Thường 61.15% / Hiếm 29.01% / Sử thi 9.84% / VIP 0%` (seed 42). Bộ số liệu V2 này được đưa trực tiếp vào lõi game `game/src/sim/` để tiếp tục kiểm chứng qua playtest thật ở Milestone 5.
+
+## 9. Kiểm định trực tiếp trên lõi TypeScript `game/src/sim/engine.ts` (`2026-12-04`, đã đạt 4/4 KPI)
+
+File chạy: `game/tools/benchmark-sim.ts` (`1.000` trận/preset chia đều `4` deck chuyên + kiểm định chiến dịch `20` màn).
+Lệnh tái lập:
+```bash
+npm run test:sim
+npm run sim:engine
+node --experimental-strip-types game/tools/benchmark-sim.ts --runs 1000 --seed 99 --campaign-runs 100
+```
+
+| Seed (`1.000` trận/preset) | Yếu (`20–30%`) | Trung bình (`45–55%`) | VIP (`70–80%`) | Tốc độ VIP/Yếu (`>= 2.0x`) | Thua do xui (`< 15%`) | Lá OP/Chết |
+|---|---|---|---|---|---|---|
+| `--seed 42` | `22.8%` (`152.9s`) | `47.2%` (`131.6s`) | `79.2%` (`75.7s`) | **`2.02x`** (`PASS`) | `0.0%` (`PASS`) | `0` (`PASS`) |
+| `--seed 99` | `21.4%` (`156.5s`) | `52.4%` (`133.1s`) | `79.2%` (`75.3s`) | **`2.08x`** (`PASS`) | `0.0%` (`PASS`) | `0` (`PASS`) |
+
+Đối chiếu `4` deck chuyên (`--seed 42`, `250` trận/deck mỗi preset):
+- **Vũ khí (`weapon`):** Yếu `23.2%` / Trung bình `43.6%` (`130.7s`) / VIP `77.2%` (`73.2s`)
+- **Phép (`spell`):** Yếu `26.0%` / Trung bình `52.0%` (`124.5s`) / VIP `77.2%` (`73.1s`)
+- **Quân lính (`soldier`):** Yếu `16.8%` / Trung bình `49.6%` (`136.7s`) / VIP `76.4%` (`85.5s`)
+- **Phòng thủ (`defense`):** Yếu `25.2%` / Trung bình `43.6%` (`135.2s`) / VIP `86.0%` (`71.5s`)
+
+*(Ghi chú kỷ luật số liệu `AGENTS.md`: Toàn bộ bộ số `v1` trên `engine.ts` đã vượt qua mô phỏng `1.000` trận cho 4 deck & 20 màn, giữ nhãn `v1 — cần test tiếp` cho bước playtest người thật ở Milestone 5).*
