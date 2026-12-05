@@ -29,13 +29,17 @@ export const ENEMY_BASE_STATS: Readonly<Record<EnemyKind, {
   biteDamage: number;
   flying: boolean;
   armorPhysical: number;
+  evasion: number;
+  rangedStopX: number;
   coinDrop: number;
   y: number;
 }>> = {
-  raptor: { hp: 10, speed: 48, biteDamage: 5, flying: false, armorPhysical: 1.0, coinDrop: 2, y: 152 },
-  trex: { hp: 60, speed: 17, biteDamage: 16, flying: false, armorPhysical: 1.0, coinDrop: 10, y: 136 },
-  pterodactyl: { hp: 15, speed: 32, biteDamage: 8, flying: true, armorPhysical: 1.0, coinDrop: 2, y: 84 },
-  ankylosaurus: { hp: 40, speed: 10, biteDamage: 12, flying: false, armorPhysical: 0.5, coinDrop: 10, y: 148 },
+  raptor: { hp: 10, speed: 48, biteDamage: 5, flying: false, armorPhysical: 1.0, evasion: 0.20, rangedStopX: 0, coinDrop: 2, y: 152 },
+  spitter: { hp: 14, speed: 28, biteDamage: 4.5, flying: false, armorPhysical: 1.0, evasion: 0.20, rangedStopX: 124, coinDrop: 4, y: 150 },
+  pachy: { hp: 32, speed: 35, biteDamage: 13, flying: false, armorPhysical: 0.42, evasion: 0, rangedStopX: 0, coinDrop: 8, y: 146 },
+  trex: { hp: 60, speed: 17, biteDamage: 16, flying: false, armorPhysical: 1.0, evasion: 0, rangedStopX: 0, coinDrop: 10, y: 136 },
+  pterodactyl: { hp: 15, speed: 32, biteDamage: 8, flying: true, armorPhysical: 1.0, evasion: 0.20, rangedStopX: 0, coinDrop: 2, y: 84 },
+  ankylosaurus: { hp: 40, speed: 10, biteDamage: 12, flying: false, armorPhysical: 0.5, evasion: 0, rangedStopX: 0, coinDrop: 10, y: 148 },
 };
 
 export function makeEnemyBlueprint(
@@ -58,6 +62,9 @@ export function makeEnemyBlueprint(
     biteDamage: s.biteDamage * dpsScale * (isBoss ? 1.8 : 1.0),
     flying: s.flying,
     armorPhysical: s.armorPhysical,
+    evasion: s.evasion,
+    rangedStopX: s.rangedStopX,
+    armorBrokenTimer: 0,
     windupTimer: 0,
     biteTimer: 0,
     frozenTimer: 0,
@@ -84,6 +91,12 @@ function awardEnemyKill(state: MatchState, enemy: EnemyEntity): void {
   });
 }
 
+export interface DamageOptions {
+  precision?: boolean;
+  armorBreak?: boolean;
+  isCardOrHeroShot?: boolean;
+}
+
 export function applyDamageToEnemy(
   state: MatchState,
   enemy: EnemyEntity,
@@ -91,9 +104,30 @@ export function applyDamageToEnemy(
   piercesArmor: boolean,
   emitHit = false,
   isCrit = false,
+  opts?: DamageOptions,
 ): void {
-  const mult = piercesArmor ? 1.0 : enemy.armorPhysical;
-  const dealt = rawDamage * mult;
+  const effectiveArmor = enemy.armorBrokenTimer > 0 ? 1.0 : enemy.armorPhysical;
+  const armorMult = piercesArmor || opts?.armorBreak ? 1.0 : effectiveArmor;
+  let dealt = rawDamage * armorMult;
+
+  if (opts?.armorBreak && effectiveArmor < 1.0 && enemy.hp > 0) {
+    dealt *= 1.35;
+    if (enemy.armorBrokenTimer <= 0) {
+      state.events.push({ type: "ARMOR_BROKEN", detail: { id: enemy.id, kind: enemy.kind } });
+    }
+    enemy.armorBrokenTimer = Math.max(enemy.armorBrokenTimer, 4.5);
+  }
+
+  const agile = enemy.evasion > 0 && enemy.frozenTimer <= 0 && enemy.slowedTimer <= 0 && enemy.stunTimer <= 0;
+  if (agile && opts?.isCardOrHeroShot) {
+    if (opts?.precision) {
+      dealt *= 1.45;
+      state.events.push({ type: "COUNTER_HIT", detail: { id: enemy.id, kind: enemy.kind, tag: "precision" } });
+    } else if (enemy.kind !== "raptor") {
+      dealt *= 1 - enemy.evasion * 0.5;
+    }
+  }
+
   enemy.hp -= dealt;
   if (emitHit && dealt >= 0.5) {
     state.events.push({
@@ -140,7 +174,7 @@ export function performHeroMelee(state: MatchState): boolean {
   const target = targets[0];
   const step = state.hero.comboStep;
   const isThird = step === 2;
-  const weaponPermMult = 1 + state.hero.permWeaponBonus;
+  const weaponPermMult = (1 + state.hero.permWeaponBonus) * state.hero.meleeDmgMult;
   const dmg = Math.round((isThird ? 24 : 12) * weaponPermMult);
 
   const cleaveTargets = isThird ? targets : targets.slice(0, 2);
@@ -220,6 +254,11 @@ export function stepCombat(state: MatchState, rawDt: number, input: HeroInput): 
   state.hero.rangeBonus = input.onPlatform ? 1.2 : 1.0;
   if (state.hero.meleeCooldown > 0) state.hero.meleeCooldown = Math.max(0, state.hero.meleeCooldown - dt);
   if (state.hero.shootCooldown > 0) state.hero.shootCooldown = Math.max(0, state.hero.shootCooldown - dt);
+  if (state.hero.skillCooldown > 0) state.hero.skillCooldown = Math.max(0, state.hero.skillCooldown - dt);
+  if (state.hero.tempWaveTimer > 0) {
+    state.hero.tempWaveTimer = Math.max(0, state.hero.tempWaveTimer - dt);
+    if (state.hero.tempWaveTimer === 0) state.hero.tempWaveFirepower = 0;
+  }
 
   if (input.triggerMelee) {
     performHeroMelee(state);
@@ -227,21 +266,21 @@ export function stepCombat(state: MatchState, rawDt: number, input: HeroInput): 
 
   // Active card + hero ranged + ally DPS distributed front-to-back within effective range
   const effectiveRange = BASE_SHOOT_RANGE * state.hero.rangeBonus;
-  const allyBoost = state.hero.soldierBuffTurns > 0 ? 1 + state.hero.soldierBuffBonus : 1.0;
+  const allyBoost = (state.hero.soldierBuffTurns > 0 ? 1 + state.hero.soldierBuffBonus : 1.0) * (1 + state.hero.commandBonus);
   let allyDps = 0;
   const aliveSorted = state.enemies.filter((e) => e.hp > 0).sort((a, b) => a.x - b.x);
   for (const a of state.allies) {
     allyDps += a.dps * allyBoost;
     a.attackCooldown = Math.max(0, a.attackCooldown - dt);
     if (a.attackCooldown <= 0) {
-      if (a.kind === "rifleman" || a.kind === "elite") {
+      if (a.kind === "rifleman" || a.kind === "sniper" || a.kind === "elite" || a.kind === "mech") {
         const target = aliveSorted.find((e) => e.x - a.x <= effectiveRange);
         if (target) {
           state.events.push({
             type: "ALLY_ATTACK",
             detail: { allyId: a.id, kind: a.kind, targetId: target.id },
           });
-          a.attackCooldown = a.kind === "elite" ? 0.42 : 0.58;
+          a.attackCooldown = a.kind === "mech" ? 0.34 : a.kind === "elite" ? 0.42 : a.kind === "sniper" ? 0.72 : 0.58;
         }
       } else if (a.kind === "shield") {
         const close = aliveSorted.find((e) => !e.flying && Math.abs(e.x - a.x) <= 22);
@@ -262,17 +301,20 @@ export function stepCombat(state: MatchState, rawDt: number, input: HeroInput): 
     }
   }
 
-  // Discrete punchy hero gunshots when active (0.40s cadence, 3.0 dmg = 7.5 DPS)
+  // Discrete punchy hero gunshots scaled by Hero's base Firepower + temp wave buff
   if (input.triggerShoot && state.enemies.length > 0 && state.hero.shootCooldown <= 0) {
     const frontTarget = state.enemies
       .filter((e) => e.hp > 0 && e.x - state.hero.x <= effectiveRange)
       .sort((a, b) => a.x - b.x)[0];
     if (frontTarget) {
       const platformBonus = state.hero.onPlatform && frontTarget.flying ? 1.35 : 1.0;
-      const weaponBoost = (state.hero.weaponBuffTurns > 0 ? 1.25 : 1.0) * (1 + state.hero.permWeaponBonus);
+      const weaponBoost =
+        (state.hero.weaponBuffTurns > 0 ? 1.25 : 1.0) *
+        (1 + state.hero.permWeaponBonus + state.hero.tempWaveFirepower) *
+        state.hero.firepowerMult;
       const shotDmg = 3.0 * platformBonus * weaponBoost;
       applyDamageToEnemy(state, frontTarget, shotDmg, state.activePierceRatio >= 0.5, true, false);
-      state.hero.shootCooldown = 0.40;
+      state.hero.shootCooldown = 0.40 / Math.max(0.5, state.hero.attackSpeedMult);
       state.events.push({ type: "HERO_SHOT", detail: { targetId: frontTarget.id } });
     }
   }
@@ -334,6 +376,7 @@ export function stepCombat(state: MatchState, rawDt: number, input: HeroInput): 
     }
 
     if (e.slowedTimer > 0) e.slowedTimer = Math.max(0, e.slowedTimer - dt);
+    if (e.armorBrokenTimer > 0) e.armorBrokenTimer = Math.max(0, e.armorBrokenTimer - dt);
 
     const frontlineAlly = !e.flying
       ? state.allies.reduce<typeof state.allies[number] | null>(
@@ -343,11 +386,13 @@ export function stepCombat(state: MatchState, rawDt: number, input: HeroInput): 
       : null;
     const stopX = e.flying
       ? BASE_X
-      : state.wall.hp > 0
-        ? WALL_X
-        : frontlineAlly
-          ? Math.max(BASE_X, frontlineAlly.x)
-          : BASE_X;
+      : e.rangedStopX > 0
+        ? Math.max(WALL_X, e.rangedStopX)
+        : state.wall.hp > 0
+          ? WALL_X
+          : frontlineAlly
+            ? Math.max(BASE_X, frontlineAlly.x)
+            : BASE_X;
     if (e.x > stopX) {
       e.biteTimer = 0;
       const slowMult = e.slowedTimer > 0 ? 0.5 : 1.0;
@@ -404,7 +449,7 @@ export function stepCombat(state: MatchState, rawDt: number, input: HeroInput): 
           state.energy = Math.min(MAX_ENERGY, state.energy + EMERGENCY_ENERGY_BONUS);
           let knockedBack = 0;
           for (const target of state.enemies) {
-            if (target.hp > 0 && target.x <= WALL_X + 40) {
+            if (target.hp > 0 && target.x <= WALL_X + 48) {
               target.x = Math.min(CANVAS_WIDTH - 8, target.x + EMERGENCY_KNOCKBACK_PX);
               target.stunTimer = Math.max(target.stunTimer, 0.4);
               target.windupTimer = 0;

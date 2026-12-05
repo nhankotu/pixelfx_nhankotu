@@ -38,6 +38,9 @@
           <span class="stat-label">⬆ Cường hóa</span>
           <span id="perm-stat-text" class="stat-val gold">+0%</span>
         </div>
+        <div id="hero-hud-pill" class="stat-pill hero-pill" title="Tướng đang ra trận &amp; cấp độ">
+          <span id="hero-hud-text" class="stat-val gold">🏹 Kael Lv.1</span>
+        </div>
         <div id="weapon-pill" class="stat-pill weapon-pill common" title="Vũ khí 3/4 đang cầm & cấp nâng cấp hiện tại">
           <span class="stat-label">🔫 Súng</span>
           <span id="weapon-text" class="stat-val">Súng trường · Thường</span>
@@ -58,6 +61,7 @@
             <option value="soldier">Quân lính</option>
           </select>
         </label>
+        <button id="btn-open-lobby" class="btn-sm btn-lobby-hud" type="button" title="Mở Sảnh Chiến Dịch, Nhân vật &amp; Kho 36 lá">🏠 Sảnh</button>
         <button id="btn-view-deck" class="btn-sm btn-deck-hud" type="button" title="Xem toàn bộ thẻ bài trong Deck (Phím B)">🃏 Bộ bài (<span id="hud-deck-count">12</span>)</button>
         <button id="btn-hud-guide" class="btn-sm btn-guide-hud" type="button" title="Mở Hướng dẫn chơi (Phím H)">❓ Hướng dẫn</button>
         <button id="btn-speed" class="btn-sm" type="button">1x</button>
@@ -137,6 +141,7 @@
             <p id="result-summary" class="muted"></p>
             <div id="result-unlocks" class="unlock-list"></div>
             <div class="modal-foot">
+              <button id="btn-result-lobby" class="btn-action" type="button">🏠 Về Sảnh</button>
               <button id="btn-retry-level" class="btn-action" type="button">Chơi lại màn này</button>
               <button id="btn-next-level" class="btn-primary" type="button">Sang màn tiếp theo</button>
             </div>
@@ -153,6 +158,7 @@
           <button id="btn-right" class="btn-pad" type="button">▶ Phải <kbd>D</kbd></button>
           <button id="btn-platform" class="btn-pad" type="button">▲ Bệ cao <kbd>W</kbd></button>
           <button id="btn-melee" class="btn-pad attack" type="button">⚔ Chém <span id="melee-step-text">1/3</span> <kbd>Space</kbd></button>
+          <button id="btn-hero-skill" class="btn-pad skill-btn" type="button" title="Kích hoạt Kỹ năng Chủ động của Tướng (Phím E)">⚡ Kỹ năng <span id="skill-cd-text">Sẵn sàng</span> <kbd>E</kbd></button>
           <button id="btn-slowmo" class="btn-pad" type="button">🎯 Ngắm chậm <kbd>Q</kbd></button>
         </div>
         <div class="tactical-right">
@@ -200,15 +206,15 @@
           <button type="button" class="deck-tab" data-tab="draw">Chồng rút (<span id="tab-count-draw">15</span>)</button>
           <button type="button" class="deck-tab" data-tab="hand">Trên tay (<span id="tab-count-hand">5</span>)</button>
           <button type="button" class="deck-tab" data-tab="discard">Chồng bỏ (<span id="tab-count-discard">0</span>)</button>
-          <button type="button" class="deck-tab" data-tab="catalog">Thư viện 4 Hệ (29)</button>
+          <button type="button" class="deck-tab" data-tab="catalog">Thư viện 4 Hệ (36)</button>
         </div>
 
         <div id="catalog-subbar" class="catalog-subbar hidden">
           <div id="catalog-domain-tabs" class="catalog-domain-tabs">
-            <button type="button" class="domain-pill active" data-domain="weapon">🔫 Vũ khí (7)</button>
-            <button type="button" class="domain-pill" data-domain="defense">🏰 Phòng thủ (7)</button>
-            <button type="button" class="domain-pill" data-domain="spell">🔥 Phép (8)</button>
-            <button type="button" class="domain-pill" data-domain="soldier">🛡️ Quân lính (7)</button>
+            <button type="button" class="domain-pill active" data-domain="weapon">🔫 Vũ khí (9)</button>
+            <button type="button" class="domain-pill" data-domain="defense">🏰 Phòng thủ (9)</button>
+            <button type="button" class="domain-pill" data-domain="spell">🔥 Phép (9)</button>
+            <button type="button" class="domain-pill" data-domain="soldier">🛡️ Quân lính (9)</button>
           </div>
           <button id="btn-use-catalog-domain" class="btn-primary btn-sm" type="button">Chơi Deck hệ này</button>
         </div>
@@ -230,7 +236,7 @@
         <div id="guide-tabs" class="deck-tabs" role="tablist">
           <button type="button" class="deck-tab guide-tab active" data-gtab="loop">🎯 Luật chơi &amp; Nhịp trận</button>
           <button type="button" class="deck-tab guide-tab" data-gtab="cards">🃏 Hệ Bài &amp; Gộp 2→1</button>
-          <button type="button" class="deck-tab guide-tab" data-gtab="dinos">🦖 4 Khủng Long &amp; Khắc Chế</button>
+          <button type="button" class="deck-tab guide-tab" data-gtab="dinos">🦖 6 Khủng Long &amp; Khắc Chế</button>
           <button type="button" class="deck-tab guide-tab" data-gtab="controls">⌨️ Phím Tắt &amp; Mẹo</button>
         </div>
 
@@ -240,6 +246,32 @@
           <span class="muted">Mẹo: Nhấn phím <kbd>H</kbd> hoặc <kbd>?</kbd> bất kỳ lúc nào để mở lại bảng Hướng dẫn</span>
           <button id="btn-guide-got-it" class="btn-primary" type="button">👍 Đã hiểu — Vào chiến!</button>
         </div>
+      </div>
+    </section>
+
+    <section id="lobby-screen" class="lobby-backdrop" aria-label="Sảnh Chiến Dịch &amp; Nhân Vật">
+      <div class="lobby-card">
+        <div class="lobby-head">
+          <div>
+            <h2>🏰 SẢNH CHỈ HUY — THỦ CĂN CỨ KHỦNG LONG</h2>
+            <p class="muted">Chọn Màn chiến dịch · Nâng cấp 4 Tướng &amp; Kỹ năng E · Mở khóa 36 Lá Bài (bao gồm 4 VIP miễn phí)</p>
+          </div>
+          <div class="lobby-meta-bar">
+            <span id="lobby-gold-pill" class="lobby-stat-pill gold">🪙 0 Vàng</span>
+            <span id="lobby-stars-pill" class="lobby-stat-pill stars">⭐ 0/60</span>
+            <span id="lobby-hero-pill" class="lobby-stat-pill hero">🏹 Kael Lv.1</span>
+            <button id="btn-dev-unlock" class="btn-sm" type="button" title="Mở khóa toàn bộ 36 lá &amp; 4 Tướng để test nhanh">🔓 Mở Thử Full</button>
+            <button id="btn-lobby-close" class="btn-primary btn-sm" type="button">▶ Tiếp Tục Trận</button>
+          </div>
+        </div>
+
+        <div id="lobby-tabs" class="deck-tabs" role="tablist">
+          <button type="button" class="deck-tab lobby-tab active" data-ltab="campaign">🗺️ Chiến Dịch (20 Màn)</button>
+          <button type="button" class="deck-tab lobby-tab" data-ltab="heroes">🦸 Nhân Vật &amp; Kỹ Năng (4)</button>
+          <button type="button" class="deck-tab lobby-tab" data-ltab="collection">🃏 Kho Bài 36 Lá &amp; Mở Khóa</button>
+        </div>
+
+        <div id="lobby-body" class="lobby-body"></div>
       </div>
     </section>
 

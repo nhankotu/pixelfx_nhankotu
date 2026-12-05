@@ -7,6 +7,7 @@ import {
   getCardDef,
 } from "./cards.ts";
 import { applyDamageToEnemy } from "./combat.ts";
+import type { DamageOptions } from "./combat.ts";
 import { SeededRng } from "./rng.ts";
 import type {
   AllyKind,
@@ -175,12 +176,14 @@ function spawnAllyFromCard(state: MatchState, def: CardDef, kind: AllyKind, tier
   for (let i = 0; i < slotsToFill; i++) {
     const specs: Record<AllyKind, { hp: number; dps: number; x: number; turns: number | null }> = {
       rifleman: { hp: 45, dps: 7.5, x: 36 + (state.allies.length % 3) * 10, turns: 2 },
+      sniper: { hp: 45, dps: 11.5, x: 24 + (state.allies.length % 2) * 8, turns: 3 },
       engineer: { hp: 65, dps: 0, x: 64, turns: 3 },
       shield: { hp: 115, dps: 4, x: 84, turns: 3 },
       elite: { hp: 165, dps: 18, x: 74, turns: 3 },
+      mech: { hp: 260, dps: 28, x: 80, turns: 3 },
     };
     const s = specs[kind];
-    const allyPermMult = 1 + state.hero.permAllyBonus;
+    const allyPermMult = 1 + state.hero.permAllyBonus + state.hero.commandBonus;
     const scaledHp = Math.round(s.hp * tierScale * allyPermMult);
     const scaledDps = Math.round(s.dps * tierScale * allyPermMult * 10) / 10;
     state.allies.push({
@@ -203,13 +206,14 @@ function applyBurstHitList(
   piercesArmor: boolean,
   isCrit: boolean,
   knockbackPx = 0,
+  dmgOpts?: DamageOptions,
 ): void {
   if (targets.length === 0) {
     state.pendingBurstDamage += rawDamage;
     return;
   }
   for (const e of targets) {
-    applyDamageToEnemy(state, e, rawDamage, piercesArmor, true, isCrit);
+    applyDamageToEnemy(state, e, rawDamage, piercesArmor, true, isCrit, dmgOpts);
     if (e.hp > 0 && knockbackPx > 0 && !e.flying) {
       e.x = Math.min(312, e.x + knockbackPx);
       e.windupTimer = 0;
@@ -227,16 +231,30 @@ function applySingleRoleEffect(
   const tierScale = TIER_MULTIPLIER[tier] / TIER_MULTIPLIER[def.baseTier];
   const tierMult = TIER_MULTIPLIER[tier];
   const aliveFront = [...state.enemies].filter((e) => e.hp > 0).sort((a, b) => a.x - b.x);
-  const tierBurstMult = tier === "vip" ? 3.8 : tier === "epic" ? 1.55 : tier === "rare" ? 1.32 : 1.0;
-  const weaponPermMult = 1 + state.hero.permWeaponBonus;
+  const tierBurstMult =
+    tier === "awakened" ? 5.6 : tier === "vip" ? 3.8 : tier === "epic" ? 1.55 : tier === "rare" ? 1.32 : 1.0;
+  const weaponPermMult = (1 + state.hero.permWeaponBonus + state.hero.tempWaveFirepower) * state.hero.firepowerMult;
   const burstPowerMult = comboMult * spellBoost * tierBurstMult;
+  const cardDmgOpts: DamageOptions = {
+    precision: def.precision,
+    armorBreak: def.armorBreak,
+    isCardOrHeroShot: true,
+  };
 
   switch (def.role) {
     case "ranged_shot":
-      applyBurstHitList(state, aliveFront.slice(0, 1), 22 * tierMult * comboMult * tierBurstMult * weaponPermMult, false, tier !== "common");
+      applyBurstHitList(state, aliveFront.slice(0, 1), 22 * tierMult * comboMult * tierBurstMult * weaponPermMult, false, tier !== "common", 0, cardDmgOpts);
       break;
     case "rapid_shot":
-      applyBurstHitList(state, aliveFront.slice(0, 2), 14 * tierMult * comboMult * tierBurstMult * weaponPermMult, false, tier !== "common");
+      applyBurstHitList(state, aliveFront.slice(0, 2), 14 * tierMult * comboMult * tierBurstMult * weaponPermMult, false, tier !== "common", 0, cardDmgOpts);
+      break;
+    case "precision_shot": {
+      const agileFirst = [...aliveFront].sort((a, b) => Number(b.evasion > 0) - Number(a.evasion > 0) || a.x - b.x);
+      applyBurstHitList(state, agileFirst.slice(0, 2), 20 * tierMult * comboMult * tierBurstMult * weaponPermMult, false, true, 4, cardDmgOpts);
+      break;
+    }
+    case "railgun_beam":
+      applyBurstHitList(state, aliveFront.slice(0, 4), 120 * tierScale * comboMult * tierBurstMult * weaponPermMult, true, true, 16, cardDmgOpts);
       break;
     case "spread_shot": {
       const ground = aliveFront.filter((e) => !e.flying).slice(0, 3);
@@ -246,7 +264,7 @@ function applySingleRoleEffect(
     case "spread_fire": {
       const ground = aliveFront.filter((e) => !e.flying).slice(0, 3);
       const hits = ground.length > 0 ? ground : aliveFront.slice(0, 3);
-      applyBurstHitList(state, hits, 27 * tierMult * 0.625 * comboMult * tierBurstMult * weaponPermMult, true, true, 8);
+      applyBurstHitList(state, hits, 27 * tierMult * 0.625 * comboMult * tierBurstMult * weaponPermMult, true, true, 8, cardDmgOpts);
       for (const e of state.enemies) {
         e.burnTimer = Math.max(e.burnTimer, 2.5);
         e.burnDps = Math.max(e.burnDps, Math.round(6 * tierScale * weaponPermMult * 10) / 10);
@@ -255,15 +273,20 @@ function applySingleRoleEffect(
     }
     case "melee_cleave": {
       const closeGround = aliveFront.filter((e) => !e.flying && e.x <= 165);
-      applyBurstHitList(state, closeGround, 36 * tierMult * 0.625 * tierBurstMult * weaponPermMult, true, true, 18);
+      applyBurstHitList(state, closeGround, 36 * tierMult * 0.625 * tierBurstMult * weaponPermMult * state.hero.meleeDmgMult, true, true, 18, cardDmgOpts);
       break;
     }
     case "pierce_shot": {
       const priority = [...state.enemies]
         .filter((e) => e.hp > 0)
-        .sort((a, b) => Number(b.flying) - Number(a.flying) || b.hp - a.hp)
+        .sort((a, b) => Number(b.flying) - Number(a.flying) || Number(b.armorPhysical < 1) - Number(a.armorPhysical < 1) || b.hp - a.hp)
         .slice(0, 2);
-      applyBurstHitList(state, priority, 54 * (tierMult / 2.5) * tierBurstMult * weaponPermMult, true, true, 6);
+      applyBurstHitList(state, priority, 54 * (tierMult / 2.5) * tierBurstMult * weaponPermMult, true, true, 6, cardDmgOpts);
+      break;
+    }
+    case "arcane_homing": {
+      const agileTargets = [...aliveFront].sort((a, b) => Number(b.evasion > 0) - Number(a.evasion > 0) || a.x - b.x).slice(0, 3);
+      applyBurstHitList(state, agileTargets, 19 * tierMult * burstPowerMult, true, true, 0, cardDmgOpts);
       break;
     }
     case "aoe_fire": {
@@ -332,6 +355,9 @@ function applySingleRoleEffect(
     case "summon_ranged":
       spawnAllyFromCard(state, def, "rifleman", tierScale);
       break;
+    case "summon_sniper":
+      spawnAllyFromCard(state, def, "sniper", tierScale);
+      break;
     case "summon_pair":
       spawnAllyFromCard(state, def, "rifleman", tierScale);
       break;
@@ -344,6 +370,22 @@ function applySingleRoleEffect(
     case "summon_elite":
       spawnAllyFromCard(state, def, "elite", tierScale);
       break;
+    case "summon_mech":
+      spawnAllyFromCard(state, def, "mech", tierScale);
+      break;
+    case "wall_ballista": {
+      const armoredFirst = [...aliveFront].sort((a, b) => Number(b.armorPhysical < 1) - Number(a.armorPhysical < 1) || a.x - b.x);
+      applyBurstHitList(state, armoredFirst.slice(0, 3), 42 * tierMult * tierBurstMult, true, true, 6, cardDmgOpts);
+      break;
+    }
+    case "tesla_overload": {
+      const targets = aliveFront.slice(0, 5);
+      applyBurstHitList(state, targets, 88 * tierScale * tierBurstMult, true, true, 0, cardDmgOpts);
+      for (const e of targets) {
+        if (e.hp > 0) e.stunTimer = Math.max(e.stunTimer, 0.7);
+      }
+      break;
+    }
     case "command_buff": {
       const bonus = tier === "vip" ? 0.90 : tier === "epic" ? 0.62 : tier === "rare" ? 0.40 : 0.25;
       state.hero.soldierBuffTurns = Math.max(state.hero.soldierBuffTurns, 1);
@@ -361,7 +403,7 @@ function applySingleRoleEffect(
       break;
     }
     case "base_shield":
-      state.baseHp = Math.min(state.maxBaseHp, state.baseHp + Math.round(40 * tierScale));
+      state.baseHp = Math.min(state.maxBaseHp, state.baseHp + Math.round(52 * tierScale));
       break;
     case "trap_thorns":
       state.traps.push({
@@ -479,12 +521,12 @@ export function playCard(state: MatchState, uid: string): { ok: boolean; comboTr
   }
 
   const spellBoost = def.domain === "spell"
-    ? (1 + state.hero.permSpellBonus) * (state.hero.spellBuffTurns > 0 ? 1 + state.hero.spellBuffBonus : 1.0)
+    ? (1 + state.hero.permSpellBonus + state.hero.arcaneBonus) * (state.hero.spellBuffTurns > 0 ? 1 + state.hero.spellBuffBonus : 1.0)
     : 1.0;
   const domainPermMult = def.domain === "weapon"
-    ? (1 + state.hero.permWeaponBonus)
+    ? (1 + state.hero.permWeaponBonus + state.hero.tempWaveFirepower) * state.hero.firepowerMult
     : def.domain === "soldier"
-      ? (1 + state.hero.permAllyBonus)
+      ? (1 + state.hero.permAllyBonus + state.hero.commandBonus)
       : 1.0;
 
   let addedDps = 0;
@@ -492,15 +534,21 @@ export function playCard(state: MatchState, uid: string): { ok: boolean; comboTr
     applySingleRoleEffect(state, def, card.tier, comboMult, spellBoost);
     state.consumedCardsCount += 1;
   } else {
+    state.hero.tempWaveFirepower = Math.max(
+      state.hero.tempWaveFirepower,
+      card.tier === "vip" || card.tier === "awakened" ? 0.25 : card.tier === "epic" ? 0.12 : 0.06,
+    );
+    state.hero.tempWaveTimer = Math.max(state.hero.tempWaveTimer, 3.5);
     // Summon cards deploy persistent AllyUnits; direct offensive cards deliver immediate Burst + sustained DPS
     const dpsContributionMult = def.summonCount
-      ? (def.role === "summon_repair" ? 0.12 : card.tier === "vip" ? 0.78 : 0.17)
+      ? (def.role === "summon_repair" ? 0.12 : card.tier === "vip" || card.tier === "awakened" ? 0.78 : 0.17)
       : def.domain === "weapon"
         ? 0.66
         : def.domain === "spell"
           ? (def.role === "spell_buff" ? 0.78 : 0.56)
           : 0.72;
-    const tierSurge = card.tier === "vip" ? 16.0 : card.tier === "epic" ? 2.45 : card.tier === "rare" ? 1.92 : 0.62;
+    const tierSurge =
+      card.tier === "awakened" ? 22.0 : card.tier === "vip" ? 16.0 : card.tier === "epic" ? 2.45 : card.tier === "rare" ? 1.92 : 0.62;
     addedDps = cardCombatDps(def, card.tier, comboMult) * spellBoost * domainPermMult * dpsContributionMult * tierSurge;
     const prevTotal = state.activeCardDps;
     const prevPierceDps = prevTotal * state.activePierceRatio;
@@ -514,8 +562,8 @@ export function playCard(state: MatchState, uid: string): { ok: boolean; comboTr
 
     applySingleRoleEffect(state, def, card.tier, comboMult, spellBoost);
 
-    // File 06 section 6 / 07 V2: VIP cards require 3 turns recharge after play
-    card.rechargeLeft = card.tier === "vip" ? Math.max(def.recharge, 3) : def.recharge;
+    // File 06 section 6 / 07 V2: VIP & Awakened cards require >= 3 turns recharge after play
+    card.rechargeLeft = card.tier === "vip" || card.tier === "awakened" ? Math.max(def.recharge, 3) : def.recharge;
     state.discardPile.push(card);
   }
 

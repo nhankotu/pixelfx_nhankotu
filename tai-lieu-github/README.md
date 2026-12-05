@@ -38,6 +38,7 @@ Tổng hợp nghiên cứu 2026-12-02 → 2026-12-04. Đã đẩy lên GitHub ng
 | `10-co-che-gameplay-va-huong-dan-choi.md` | Giải thích cơ chế gameplay thực tế & hướng dẫn chơi từ đầu đến nâng cao | Mã nguồn prototype `v2` (`game/src/sim/*`) |
 | `11-so-tay-29-the-bai-va-4-khung-long.md` | Bảng tra cứu 29 lá bài, 4 deck chuyên, kinh tế shop & 4 loài khủng long | Mã nguồn `cards.ts`, `combat.ts`, `shop.ts`, `levels.ts` |
 | `12-review-bo-cuc-ui-ux.md` | Review bố cục giao diện, các chỉnh sửa Đợt 1 & lộ trình Đợt 2–3 | Kiểm thử UI thực tế `1280×800` & `920×760` |
+| `13-nghien-cuu-da-dang-hoa-gameplay.md` | Nghiên cứu & đặc tả mở rộng `v3`: 36 thẻ (5 bậc), 6 khủng long khắc chế, 4 Tướng & Sảnh | Kiến trúc `v3` (`heroes.ts`, `cards.ts`, `combat.ts`) |
 
 ## Cách đọc
 

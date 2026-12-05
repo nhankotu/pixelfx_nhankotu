@@ -16,6 +16,7 @@ export const SHOP_ODDS: Readonly<Record<Rarity, number>> = {
   rare: 0.29,
   epic: 0.10,
   vip: 0.0,
+  awakened: 0.0,
 };
 
 export const WAVE_FREE_REWARD_ODDS: Readonly<Record<Rarity, number>> = {
@@ -23,6 +24,7 @@ export const WAVE_FREE_REWARD_ODDS: Readonly<Record<Rarity, number>> = {
   rare: 0.25,
   epic: 0.05,
   vip: 0.0,
+  awakened: 0.0,
 };
 
 export const ALLY_HIRE_COST_XU: Readonly<Record<"rifleman" | "engineer" | "shield", number>> = {
@@ -42,14 +44,19 @@ export function rollTierFromOdds(
 }
 
 export function rollShopOffers(state: MatchState, rng: SeededRng): ShopOffer[] {
-  const domainPool = Object.values(CARD_CATALOG).filter(
-    (c) => c.domain === state.domain && c.baseTier !== "vip",
+  const unlockedSet = state.unlockedCardIds ? new Set(state.unlockedCardIds) : null;
+  let domainPool = Object.values(CARD_CATALOG).filter(
+    (c) => c.domain === state.domain && c.baseTier !== "vip" && (!unlockedSet || unlockedSet.has(c.id)),
   );
+  if (domainPool.length === 0) {
+    domainPool = Object.values(CARD_CATALOG).filter((c) => c.domain === state.domain && c.baseTier !== "vip");
+  }
   const byTier: Record<Rarity, typeof domainPool> = {
     common: domainPool.filter((c) => c.baseTier === "common"),
     rare: domainPool.filter((c) => c.baseTier === "rare"),
     epic: domainPool.filter((c) => c.baseTier === "epic"),
     vip: [],
+    awakened: [],
   };
 
   const offers: ShopOffer[] = [];
@@ -170,6 +177,7 @@ export function openCardPack(state: MatchState, rng: SeededRng): { ok: boolean; 
     rare: domainPool.filter((c) => c.baseTier === "rare"),
     epic: domainPool.filter((c) => c.baseTier === "epic"),
     vip: [],
+    awakened: [],
   };
 
   const out: CardInstance[] = [];

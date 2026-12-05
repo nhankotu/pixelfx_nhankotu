@@ -16,12 +16,16 @@ function buildWavesForLevel(
     const count = 4 + 2 * w;
     const counts: Record<EnemyKind, number> = {
       raptor: 0,
+      spitter: 0,
+      pachy: 0,
       trex: 0,
       pterodactyl: 0,
       ankylosaurus: 0,
     };
     const poolForWave = speciesPool.filter((sp, idx) => {
       if (sp === "raptor") return true;
+      if (sp === "spitter") return w >= 2 || speciesPool.length === 2;
+      if (sp === "pachy") return w >= 2;
       if (sp === "trex") return w >= 2 || speciesPool.length === 2 || idx === 0;
       if (sp === "pterodactyl") return w >= 2;
       if (sp === "ankylosaurus") return w >= 3 || speciesPool.includes("ankylosaurus");
@@ -31,7 +35,7 @@ function buildWavesForLevel(
     // Weighted swarm: Raptors are ~3x more frequent than heavy T-Rex/Ankylosaurus
     const weightedPool: EnemyKind[] = [];
     for (const sp of activePool) {
-      const weight = sp === "raptor" ? 3 : sp === "pterodactyl" ? 2 : 1;
+      const weight = sp === "raptor" ? 3 : sp === "pterodactyl" || sp === "spitter" ? 2 : 1;
       for (let k = 0; k < weight; k++) weightedPool.push(sp);
     }
     for (let i = 0; i < count; i++) {
@@ -42,7 +46,7 @@ function buildWavesForLevel(
 
     let rawHp = 0;
     let rawDps = 0;
-    for (const kind of ["raptor", "trex", "pterodactyl", "ankylosaurus"] as const) {
+    for (const kind of ["raptor", "spitter", "pachy", "trex", "pterodactyl", "ankylosaurus"] as const) {
       const n = counts[kind];
       if (n > 0) {
         rawHp += n * ENEMY_BASE_STATS[kind].hp;
@@ -93,72 +97,72 @@ export const LEVELS: readonly LevelDef[] = [
     questHint: "w_fire_shotgun", previewEnabled: false,
   },
   {
-    id: 4, chapter: 1, name: "Đợt cắn xé",
+    id: 4, chapter: 1, name: "Đợt cắn xé & Phun độc",
     primaryDomain: "weapon", secondaryDomain: null, totalWaves: 8,
-    waves: buildWavesForLevel(8, ["raptor", "trex"], 0.72), previewEnabled: false,
+    waves: buildWavesForLevel(8, ["raptor", "spitter", "trex"], 0.72), previewEnabled: false,
   },
   {
     id: 5, chapter: 1, name: "Alpha T-Rex",
     primaryDomain: "weapon", secondaryDomain: null, totalWaves: 10,
-    waves: buildWavesForLevel(10, ["raptor", "trex"], 1.04, "trex"),
+    waves: buildWavesForLevel(10, ["raptor", "trex"], 1.00, "trex"),
     bossKind: "trex", unlocksDeck: "defense", previewEnabled: false,
   },
 
-  // Chapter 2: Defense & Aerial Counter
+  // Chapter 2: Defense & Aerial/Armored Counter
   {
     id: 6, chapter: 2, name: "Bầu trời rợp cánh",
     primaryDomain: "defense", secondaryDomain: "weapon", totalWaves: 6,
     waves: buildWavesForLevel(6, ["raptor", "pterodactyl"], 0.68), previewEnabled: false,
   },
   {
-    id: 7, chapter: 2, name: "Tuyến gai thép",
+    id: 7, chapter: 2, name: "Tuyến gai thép & Phun độc",
     primaryDomain: "defense", secondaryDomain: null, totalWaves: 7,
-    waves: buildWavesForLevel(7, ["raptor", "pterodactyl"], 0.60), previewEnabled: false,
+    waves: buildWavesForLevel(7, ["raptor", "spitter", "pterodactyl"], 0.62), previewEnabled: false,
   },
   {
-    id: 8, chapter: 2, name: "Đêm sương mù",
+    id: 8, chapter: 2, name: "Đêm thiết giáp",
     primaryDomain: "defense", secondaryDomain: null, totalWaves: 8,
-    waves: buildWavesForLevel(8, ["raptor", "trex", "pterodactyl"], 0.74),
+    waves: buildWavesForLevel(8, ["raptor", "pachy", "trex", "pterodactyl"], 0.74),
     questHint: "d_mine", previewEnabled: false,
   },
   {
     id: 9, chapter: 2, name: "Vây hãm 2 tầng",
     primaryDomain: "defense", secondaryDomain: "weapon", totalWaves: 9,
-    waves: buildWavesForLevel(9, ["raptor", "trex", "pterodactyl"], 0.74), previewEnabled: false,
+    waves: buildWavesForLevel(9, ["raptor", "spitter", "pachy", "trex", "pterodactyl"], 0.74), previewEnabled: false,
   },
   {
     id: 10, chapter: 2, name: "Bão cánh sắt",
     primaryDomain: "defense", secondaryDomain: "weapon", totalWaves: 10,
-    waves: buildWavesForLevel(10, ["raptor", "trex", "pterodactyl"], 0.68, "pterodactyl"),
+    waves: buildWavesForLevel(10, ["raptor", "pachy", "trex", "pterodactyl"], 0.68, "pterodactyl"),
     bossKind: "pterodactyl", unlocksDeck: "spell", questHint: "m_dragon_fire", previewEnabled: false,
   },
 
   // Chapter 3: Elemental Spells & Armor Break
   {
-    id: 11, chapter: 3, name: "Mai đá",
+    id: 11, chapter: 3, name: "Mai đá & Thiết giáp",
     primaryDomain: "spell", secondaryDomain: null, totalWaves: 6,
-    waves: buildWavesForLevel(6, ["raptor", "ankylosaurus"], 0.84), previewEnabled: false,
+    waves: buildWavesForLevel(6, ["raptor", "pachy", "ankylosaurus"], 0.84), previewEnabled: false,
   },
   {
     id: 12, chapter: 3, name: "Mạch nguyên tố",
     primaryDomain: "spell", secondaryDomain: null, totalWaves: 7,
-    waves: buildWavesForLevel(7, ["raptor", "ankylosaurus", "pterodactyl"], 0.84), previewEnabled: false,
+    waves: buildWavesForLevel(7, ["raptor", "spitter", "ankylosaurus", "pterodactyl"], 0.84), previewEnabled: false,
   },
   {
     id: 13, chapter: 3, name: "Nhịp chờ nạp",
     primaryDomain: "spell", secondaryDomain: null, totalWaves: 8,
-    waves: buildWavesForLevel(8, ["trex", "ankylosaurus"], 0.90),
+    waves: buildWavesForLevel(8, ["trex", "pachy", "ankylosaurus"], 0.90),
     questHint: "m_frost_nova", previewEnabled: false,
   },
   {
     id: 14, chapter: 3, name: "Sét trên cao nguyên",
     primaryDomain: "spell", secondaryDomain: null, totalWaves: 9,
-    waves: buildWavesForLevel(9, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 0.80), previewEnabled: false,
+    waves: buildWavesForLevel(9, ["raptor", "spitter", "trex", "pterodactyl", "ankylosaurus"], 0.80), previewEnabled: false,
   },
   {
     id: 15, chapter: 3, name: "Armored Rex",
     primaryDomain: "spell", secondaryDomain: null, totalWaves: 10,
-    waves: buildWavesForLevel(10, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 0.78, "ankylosaurus"),
+    waves: buildWavesForLevel(10, ["raptor", "pachy", "trex", "pterodactyl", "ankylosaurus"], 0.78, "ankylosaurus"),
     bossKind: "ankylosaurus", unlocksDeck: "soldier", previewEnabled: false,
   },
 
@@ -166,30 +170,30 @@ export const LEVELS: readonly LevelDef[] = [
   {
     id: 16, chapter: 4, name: "Doanh trại tiền tuyến",
     primaryDomain: "soldier", secondaryDomain: null, totalWaves: 7,
-    waves: buildWavesForLevel(7, ["raptor", "trex"], 0.84), previewEnabled: false,
+    waves: buildWavesForLevel(7, ["raptor", "pachy", "trex"], 0.84), previewEnabled: false,
   },
   {
     id: 17, chapter: 4, name: "Đội kỹ sư",
     primaryDomain: "soldier", secondaryDomain: null, totalWaves: 8,
-    waves: buildWavesForLevel(8, ["raptor", "trex", "pterodactyl"], 0.78),
+    waves: buildWavesForLevel(8, ["raptor", "spitter", "trex", "pterodactyl"], 0.78),
     questHint: "w_sniper", previewEnabled: false,
   },
   {
     id: 18, chapter: 4, name: "Hợp lực cấp cao",
     primaryDomain: "soldier", secondaryDomain: null, totalWaves: 9,
-    waves: buildWavesForLevel(9, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 0.78),
+    waves: buildWavesForLevel(9, ["raptor", "spitter", "pachy", "trex", "pterodactyl", "ankylosaurus"], 0.78),
     questHint: "s_elite", previewEnabled: false,
   },
   {
     id: 19, chapter: 4, name: "Trước cơn đại hồng thủy",
     primaryDomain: "weapon", secondaryDomain: null, totalWaves: 10,
-    waves: buildWavesForLevel(10, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 0.82),
+    waves: buildWavesForLevel(10, ["raptor", "spitter", "pachy", "trex", "pterodactyl", "ankylosaurus"], 0.82),
     previewEnabled: true,
   },
   {
     id: 20, chapter: 4, name: "Vua Kỷ Phấn Trắng",
     primaryDomain: "weapon", secondaryDomain: null, totalWaves: 10,
-    waves: buildWavesForLevel(10, ["raptor", "trex", "pterodactyl", "ankylosaurus"], 0.78, "trex"),
+    waves: buildWavesForLevel(10, ["raptor", "spitter", "pachy", "trex", "pterodactyl", "ankylosaurus"], 0.78, "trex"),
     bossKind: "trex", previewEnabled: true,
   },
 ];

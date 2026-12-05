@@ -2,7 +2,9 @@ export type Domain = "weapon" | "spell" | "soldier" | "defense";
 
 export type Element = "physical" | "fire" | "ice" | "lightning" | "support";
 
-export type Rarity = "common" | "rare" | "epic" | "vip";
+export type Rarity = "common" | "rare" | "epic" | "vip" | "awakened";
+
+export type HeroId = "ranger" | "brawler" | "mage" | "commander";
 
 export type DeckPreset = "weak" | "mid" | "vip";
 
@@ -10,33 +12,42 @@ export type DeckPreset = "weak" | "mid" | "vip";
 export type CardRole =
   | "ranged_shot"
   | "rapid_shot"
+  | "precision_shot"
   | "spread_shot"
   | "spread_fire"
   | "melee_cleave"
   | "pierce_shot"
+  | "railgun_beam"
   | "aoe_fire"
   | "pierce_ice"
+  | "arcane_homing"
   | "freeze_nova"
   | "target_lightning"
   | "chain_lightning"
   | "spell_buff"
   | "vip_dragon"
   | "summon_ranged"
+  | "summon_sniper"
   | "summon_tank"
   | "summon_repair"
   | "command_buff"
   | "summon_pair"
   | "summon_elite"
+  | "summon_mech"
   | "build_wall"
+  | "wall_ballista"
   | "trap_thorns"
   | "trap_mine"
   | "trap_slow"
   | "base_shield"
   | "knockback_slam"
+  | "tesla_overload"
   | "perm_weapon_dmg"
   | "perm_spell_power"
   | "perm_ally_boost"
   | "perm_defense_hp";
+
+export type CardUnlockSource = "starter" | "shop_unlock" | "stage_clear" | "hero_level";
 
 export interface CardDef {
   readonly id: string;
@@ -50,6 +61,13 @@ export interface CardDef {
   readonly energyCost: number;
   readonly recharge: number;
   readonly pierceArmor: boolean;
+  readonly precision?: boolean;
+  readonly armorBreak?: boolean;
+  readonly unlockSource: CardUnlockSource;
+  readonly unlockCostGold?: number;
+  readonly unlockStage?: number;
+  readonly unlockHeroLevel?: number;
+  readonly unlockStars?: number;
   readonly summonCount?: number;
   readonly consumeOnPlay?: boolean;
   readonly unlockQuest?: UnlockQuestId;
@@ -63,7 +81,7 @@ export interface CardInstance {
   rechargeLeft: number;
 }
 
-export type EnemyKind = "raptor" | "trex" | "pterodactyl" | "ankylosaurus";
+export type EnemyKind = "raptor" | "spitter" | "pachy" | "trex" | "pterodactyl" | "ankylosaurus";
 
 export interface EnemyEntity {
   id: number;
@@ -77,6 +95,9 @@ export interface EnemyEntity {
   biteDamage: number;
   flying: boolean;
   armorPhysical: number; // 0.5 means takes 50% normal physical damage
+  evasion: number; // 0..0.35 dodge vs non-precision hits while agile
+  rangedStopX: number; // 0 = melee walk to wall; >0 = stops & spits/fires at range
+  armorBrokenTimer: number;
   windupTimer: number;   // > 0 while T-Rex prepares bite (0.5s)
   biteTimer: number;
   frozenTimer: number;
@@ -88,6 +109,9 @@ export interface EnemyEntity {
 }
 
 export interface HeroState {
+  heroId: HeroId;
+  heroLevel: number;
+  skinId: string;
   x: number;
   onPlatform: boolean;
   comboStep: 0 | 1 | 2;
@@ -95,7 +119,16 @@ export interface HeroState {
   meleeCooldown: number;
   shootCooldown: number;
   hitStopTimer: number;
+  skillCooldown: number;
+  skillMaxCooldown: number;
   rangeBonus: number;
+  firepowerMult: number;
+  meleeDmgMult: number;
+  attackSpeedMult: number;
+  arcaneBonus: number;
+  commandBonus: number;
+  tempWaveFirepower: number;
+  tempWaveTimer: number;
   weaponBuffTurns: number;
   spellBuffTurns: number;
   spellBuffBonus: number;
@@ -107,7 +140,7 @@ export interface HeroState {
   permDefenseHp: number;
 }
 
-export type AllyKind = "rifleman" | "engineer" | "shield" | "elite";
+export type AllyKind = "rifleman" | "sniper" | "engineer" | "shield" | "elite" | "mech";
 
 export interface AllyUnit {
   id: number;
@@ -194,10 +227,13 @@ export interface GameEvent {
     | "COMBO_ELEMENT"
     | "CARD_MERGED"
     | "HERO_SHOT"
+    | "HERO_SKILL_CAST"
     | "ALLY_ATTACK"
     | "MELEE_HIT"
     | "MELEE_SWEEP"
     | "ENEMY_HIT"
+    | "COUNTER_HIT"
+    | "ARMOR_BROKEN"
     | "ENEMY_ATTACK"
     | "ENEMY_KILLED"
     | "BASE_DAMAGED"
@@ -223,6 +259,7 @@ export type PlayerAction =
   | { type: "PLAY_CARD"; uid: string }
   | { type: "DRAW_CARD" }
   | { type: "MERGE_CARDS"; uidA: string; uidB: string }
+  | { type: "USE_HERO_SKILL" }
   | { type: "BUY_SHOP_CARD"; offerIndex: number; replaceUid?: string }
   | { type: "SELL_CARD"; uid: string }
   | { type: "REROLL_SHOP" }
@@ -268,6 +305,7 @@ export interface MatchState {
   badDrawWaves: number;
   nextEntityId: number;
   nextCardUid: number;
+  unlockedCardIds?: readonly string[];
   quests: QuestTracker;
   events: GameEvent[];
 }

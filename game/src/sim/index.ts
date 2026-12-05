@@ -16,9 +16,19 @@ export {
   cardCombatDps,
   cardRating,
   getCardDef,
+  getInitialUnlockedCardIds,
   validateCardCatalog,
   validateDeck,
 } from "./cards.ts";
+export {
+  HERO_CATALOG,
+  HERO_MAX_LEVEL,
+  activateHeroSkill,
+  computeHeroCombatProfile,
+  getHeroExpToNext,
+  getHeroUpgradeCostGold,
+} from "./heroes.ts";
+export type { HeroDef, HeroStatsSnapshot } from "./heroes.ts";
 export {
   ELEMENTAL_COMBO_BONUS,
   ENERGY_PER_TURN,

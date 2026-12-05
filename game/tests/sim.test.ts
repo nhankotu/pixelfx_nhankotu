@@ -51,8 +51,8 @@ test("1. Determinism: SeededRng and full bot match are 100% reproducible", () =>
   assert.deepEqual(run1, run2);
 });
 
-test("2. AGENTS.md discipline: 29 single-purpose cards, domain isolation, currency xu", () => {
-  assert.equal(Object.keys(CARD_CATALOG).length, 29);
+test("2. AGENTS.md discipline: 36 single-purpose cards, domain isolation, currency xu", () => {
+  assert.equal(Object.keys(CARD_CATALOG).length, 36);
   assert.deepEqual(validateCardCatalog(), []);
 
   // Starter decks for all 4 domains pass strict validation (12 cards within 8..25 range)
@@ -141,7 +141,7 @@ test("3. Deck, Hand (+5 drawn / 10 max), Active Draw, Consume Stat Cards & Eleme
   assert.equal(recharged?.rechargeLeft, getCardDef("m_frost_nova").recharge);
 });
 
-test("4. Merge 2->1 progression (common->rare->epic->vip) & s_elite 5-merge quest", () => {
+test("4. Merge 2->1 progression (common->rare->epic->vip->awakened) & s_elite 5-merge quest", () => {
   const state = createMatch({ levelId: 18, domain: "spell", seed: 10 });
   state.hand = [
     { uid: "a1", defId: "m_fireball", tier: "common", rechargeLeft: 0 },
@@ -176,18 +176,26 @@ test("4. Merge 2->1 progression (common->rare->epic->vip) & s_elite 5-merge ques
   assert.equal(state.hand.some((c) => c.tier === "vip"), true);
   assert.equal(state.quests.unlocked.s_elite, true);
 
-  // VIP + VIP cannot merge further
+  // 5th tier: VIP + VIP -> awakened, and awakened + awakened cannot merge further
   state.hand.push({ uid: "v2", defId: "m_fireball", tier: "vip", rechargeLeft: 0 });
   const vips = state.hand.filter((c) => c.tier === "vip");
-  assert.equal(canMerge(vips[0], vips[1]), false);
+  assert.equal(canMerge(vips[0], vips[1]), true);
+  const m6 = dispatchAction(state, { type: "MERGE_CARDS", uidA: vips[0].uid, uidB: vips[1].uid }, new SeededRng(1));
+  assert.equal(m6.ok, true);
+  const awakenedCards = state.hand.filter((c) => c.tier === "awakened");
+  assert.equal(awakenedCards.length, 1);
 
-  // Playing a VIP card enforces recharge >= 2 turns (file 06 section 6)
+  state.hand.push({ uid: "aw2", defId: "m_fireball", tier: "awakened", rechargeLeft: 0 });
+  const awakenedPair = state.hand.filter((c) => c.tier === "awakened");
+  assert.equal(canMerge(awakenedPair[0], awakenedPair[1]), false);
+
+  // Playing an Awakened card enforces recharge >= 3 turns
   state.phase = "wave";
   state.energy = 5;
-  const vipPlay = dispatchAction(state, { type: "PLAY_CARD", uid: vips[0].uid }, new SeededRng(1));
-  assert.equal(vipPlay.ok, true);
-  const playedVip = state.discardPile.find((c) => c.uid === vips[0].uid);
-  assert.ok(playedVip && playedVip.rechargeLeft >= 2);
+  const awPlay = dispatchAction(state, { type: "PLAY_CARD", uid: awakenedPair[0].uid }, new SeededRng(1));
+  assert.equal(awPlay.ok, true);
+  const playedAw = state.discardPile.find((c) => c.uid === awakenedPair[0].uid);
+  assert.ok(playedAw && playedAw.rechargeLeft >= 3);
 });
 
 test("5. Shop odds (~61/29/10/0% VIP), reroll xu escalation, 10-pack pity & 6-ally cap", () => {
@@ -434,4 +442,37 @@ test("11. Pre-match prep merge/buy and mid-wave shop buy (no mid-wave reroll)", 
   assert.equal(waveBuy.ok, true);
   const deckAfterBuy = prep.drawPile.length + prep.discardPile.length + prep.hand.length;
   assert.equal(deckAfterBuy, deckBeforeBuy + 1);
+});
+
+test("12. Counterplay matrix (spitter evasion + pachy armor break), 4 Heroes (Lv.1..20), & active Hero Skill", () => {
+  const s = createMatch({ levelId: 4, domain: "weapon", heroId: "brawler", heroLevel: 5, seed: 88 });
+  assert.equal(s.hero.heroId, "brawler");
+  assert.equal(s.hero.heroLevel, 5);
+  assert.ok(s.maxBaseHp > 600);
+  assert.ok(s.hero.meleeDmgMult > 1.8);
+
+  s.pendingSpawns = [];
+  const pachy = { id: 901, ...makeEnemyBlueprint("pachy", 4, 1, false), x: 120 };
+  const spitter = { id: 902, ...makeEnemyBlueprint("spitter", 4, 1, false), x: 140 };
+  s.enemies = [pachy, spitter];
+  s.energy = 8;
+  s.hand = [
+    { uid: "mk1", defId: "w_marksman", tier: "common", rechargeLeft: 0 },
+  ];
+
+  // Precision shot deals bonus +45% vs agile spitter & emits COUNTER_HIT
+  const beforeSpitterHp = spitter.hp;
+  const pRes = dispatchAction(s, { type: "PLAY_CARD", uid: "mk1" }, new SeededRng(88));
+  assert.equal(pRes.ok, true);
+  assert.ok(spitter.hp < beforeSpitterHp - 20);
+  assert.ok(s.events.some((ev) => ev.type === "COUNTER_HIT"));
+
+  // Brawler Hero Skill breaks armor on pachy (armorBrokenTimer > 0) and grants +1 energy
+  const energyBefore = s.energy;
+  const skillRes = dispatchAction(s, { type: "USE_HERO_SKILL" }, new SeededRng(88));
+  assert.equal(skillRes.ok, true);
+  assert.ok(pachy.armorBrokenTimer > 0);
+  assert.equal(s.energy, Math.min(MAX_ENERGY, energyBefore + 1));
+  assert.ok(s.hero.skillCooldown > 0);
+  assert.equal(dispatchAction(s, { type: "USE_HERO_SKILL" }, new SeededRng(88)).ok, false);
 });

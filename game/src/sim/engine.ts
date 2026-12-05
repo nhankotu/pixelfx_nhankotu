@@ -18,6 +18,7 @@ import {
   playCard,
   startWaveHand,
 } from "./deck.ts";
+import { HERO_CATALOG, activateHeroSkill, computeHeroCombatProfile } from "./heroes.ts";
 import { createInitialQuests, getLevel } from "./levels.ts";
 import { SeededRng } from "./rng.ts";
 import {
@@ -36,6 +37,7 @@ import type {
   DeckPreset,
   Domain,
   EnemyKind,
+  HeroId,
   HeroInput,
   MatchState,
   PlayerAction,
@@ -47,9 +49,13 @@ export interface CreateMatchOptions {
   levelId?: number;
   domain?: Domain;
   seed?: number;
+  heroId?: HeroId;
+  heroLevel?: number;
+  skinId?: string;
   preset?: DeckPreset;
   deckDefIds?: readonly string[];
   deckCards?: ReadonlyArray<{ defId: string; tier: Rarity }>;
+  unlockedCardIds?: readonly string[];
   pressureOverride?: number;
   unlockedQuests?: Partial<Record<UnlockQuestId, boolean>>;
   startInPrep?: boolean;
@@ -73,6 +79,13 @@ export function createMatch(options: CreateMatchOptions = {}): MatchState {
   const domain = options.domain ?? level.primaryDomain;
   const seed = options.seed ?? 42;
   const rng = new SeededRng(seed);
+
+  const heroId: HeroId = options.heroId ?? "ranger";
+  const heroLevel = Math.max(1, Math.min(20, Math.floor(options.heroLevel ?? 1)));
+  const skinId = options.skinId ?? "default";
+  const heroDef = HERO_CATALOG[heroId] ?? HERO_CATALOG.ranger;
+  const heroProfile = computeHeroCombatProfile(heroId, heroLevel);
+  const unlockedCardIds = options.unlockedCardIds ? [...options.unlockedCardIds] : undefined;
 
   let deck: CardInstance[];
   if (options.deckCards) {
@@ -100,11 +113,15 @@ export function createMatch(options: CreateMatchOptions = {}): MatchState {
   } else if (options.preset) {
     deck = buildPresetDeck(domain, options.preset, 1);
   } else {
-    deck = buildStarterDeck(domain, 1);
+    deck = buildStarterDeck(domain, 1, unlockedCardIds);
   }
 
   const matchPressure = options.pressureOverride ?? rollCampaignPressure(levelId, rng);
   rng.shuffle(deck);
+
+  const maxBaseHp = 600 + heroProfile.baseHpBonus;
+  const wallMaxHp = 120 + heroProfile.wallBonus;
+  const wallStartHp = 40 + heroProfile.wallBonus;
 
   const state: MatchState = {
     seed,
@@ -115,8 +132,8 @@ export function createMatch(options: CreateMatchOptions = {}): MatchState {
     totalWaves: level.totalWaves,
     elapsedTime: 0,
     waveTime: 0,
-    baseHp: 600,
-    maxBaseHp: 600,
+    baseHp: maxBaseHp,
+    maxBaseHp,
     xu: 40,
     energy: 0,
     maxEnergy: 10,
@@ -129,6 +146,9 @@ export function createMatch(options: CreateMatchOptions = {}): MatchState {
     pendingBurstDamage: 0,
     suppressionSlow: 1.0,
     hero: {
+      heroId,
+      heroLevel,
+      skinId,
       x: 40,
       onPlatform: false,
       comboStep: 0,
@@ -136,7 +156,16 @@ export function createMatch(options: CreateMatchOptions = {}): MatchState {
       meleeCooldown: 0,
       shootCooldown: 0,
       hitStopTimer: 0,
+      skillCooldown: 0,
+      skillMaxCooldown: heroDef.skillCooldown,
       rangeBonus: 1.0,
+      firepowerMult: heroProfile.firepowerMult,
+      meleeDmgMult: heroProfile.meleeDmgMult,
+      attackSpeedMult: heroProfile.attackSpeedMult,
+      arcaneBonus: heroProfile.arcaneBonus,
+      commandBonus: heroProfile.commandBonus,
+      tempWaveFirepower: 0,
+      tempWaveTimer: 0,
       weaponBuffTurns: 0,
       spellBuffTurns: 0,
       spellBuffBonus: 0.2,
@@ -147,7 +176,7 @@ export function createMatch(options: CreateMatchOptions = {}): MatchState {
       permAllyBonus: 0,
       permDefenseHp: 0,
     },
-    wall: { hp: 40, maxHp: 120, x: 92 },
+    wall: { hp: wallStartHp, maxHp: wallMaxHp, x: 92 },
     allies: [],
     traps: [],
     enemies: [],
@@ -162,6 +191,7 @@ export function createMatch(options: CreateMatchOptions = {}): MatchState {
     badDrawWaves: 0,
     nextEntityId: 1,
     nextCardUid: deck.length + 1,
+    unlockedCardIds,
     quests: {
       unlocked: createInitialQuests(options.unlockedQuests),
       frozenOrSlowedTotal: 0,
@@ -187,14 +217,16 @@ export function startWave(state: MatchState, rng: SeededRng): void {
   state.wave += 1;
   state.phase = "wave";
   state.waveTime = 0;
+  state.hero.tempWaveFirepower = 0;
+  state.hero.tempWaveTimer = 0;
 
   const waveDef = level.waves[state.wave - 1];
   const effectiveHpScale = waveDef.hpScale * state.matchPressure;
   const effectiveDpsScale = waveDef.dpsScale * state.matchPressure;
   const spawnList: Array<Omit<import("./types.ts").EnemyEntity, "id">> = [];
-  const kinds: EnemyKind[] = ["raptor", "trex", "pterodactyl", "ankylosaurus"];
+  const kinds: EnemyKind[] = ["raptor", "trex", "pterodactyl", "ankylosaurus", "spitter", "pachy"];
   for (const kind of kinds) {
-    const count = waveDef.counts[kind];
+    const count = waveDef.counts[kind] ?? 0;
     for (let i = 0; i < count; i++) {
       spawnList.push(makeEnemyBlueprint(kind, effectiveHpScale, effectiveDpsScale, false));
     }
@@ -230,9 +262,13 @@ function completeWave(state: MatchState, rng: SeededRng): void {
   const totalDeckCards = state.drawPile.length + state.discardPile.length + state.hand.length;
   if (totalDeckCards < 14) {
     const freeTier = rollTierFromOdds(rng, WAVE_FREE_REWARD_ODDS);
-    const pool = Object.values(CARD_CATALOG).filter((c) => c.domain === state.domain && c.baseTier !== "vip");
-    const tierMatches = pool.filter((c) => c.baseTier === freeTier);
-    const picked = rng.pick(tierMatches.length > 0 ? tierMatches : pool);
+    const unlockedSet = state.unlockedCardIds ? new Set(state.unlockedCardIds) : null;
+    const pool = Object.values(CARD_CATALOG).filter(
+      (c) => c.domain === state.domain && c.baseTier !== "vip" && (!unlockedSet || unlockedSet.has(c.id)),
+    );
+    const safePool = pool.length > 0 ? pool : Object.values(CARD_CATALOG).filter((c) => c.domain === state.domain && c.baseTier !== "vip");
+    const tierMatches = safePool.filter((c) => c.baseTier === freeTier);
+    const picked = rng.pick(tierMatches.length > 0 ? tierMatches : safePool);
     const card: CardInstance = {
       uid: `c_${state.nextCardUid++}`,
       defId: picked.id,
@@ -286,6 +322,8 @@ export function dispatchAction(
       return drawExtraCard(state, rng);
     case "MERGE_CARDS":
       return mergeCardsInHand(state, action.uidA, action.uidB);
+    case "USE_HERO_SKILL":
+      return activateHeroSkill(state);
     case "BUY_SHOP_CARD":
       return buyShopCard(state, action.offerIndex, action.replaceUid);
     case "SELL_CARD":
@@ -344,7 +382,7 @@ export function runHeadlessBotMatch(options: CreateMatchOptions = {}): {
   let vipsMerged = 0;
   let totalPlays = 0;
   const cardPlays: Record<string, number> = {};
-  const tierPriority: Record<Rarity, number> = { vip: 3, epic: 2, rare: 1, common: 0 };
+  const tierPriority: Record<Rarity, number> = { awakened: 4, vip: 3, epic: 2, rare: 1, common: 0 };
 
   const playReadyCards = (allowVipReserve: boolean) => {
     const ready = state.hand
@@ -397,7 +435,7 @@ export function runHeadlessBotMatch(options: CreateMatchOptions = {}): {
         const handCountBefore = state.hand.length;
 
         const played = playReadyCards(true);
-        const hasStrong = played.some((c) => c.tier === "epic" || c.tier === "vip");
+        const hasStrong = played.some((c) => c.tier === "epic" || c.tier === "vip" || c.tier === "awakened");
         if ((!hasStrong && avgHandRating < avgDeckRating * 0.65) || (played.length === 0 && handCountBefore > 0)) {
           state.badDrawWaves += 1;
         }

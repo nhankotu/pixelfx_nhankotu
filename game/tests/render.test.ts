@@ -43,7 +43,7 @@ function readPngHeader(relPath: string): { width: number; height: number } {
   };
 }
 
-test("1. All 29 card fxHints + 72 FX_REGISTRY entries resolve and all 53 PNG assets exist with valid dimensions", () => {
+test("1. All 36 card fxHints + 72 FX_REGISTRY entries resolve and all 67 PNG assets exist with valid dimensions", () => {
   assert.ok(Object.keys(FX_REGISTRY).length >= 72);
   for (const def of Object.values(CARD_CATALOG)) {
     assert.ok(def.fxHint, `Missing fxHint on ${def.id}`);
@@ -56,14 +56,14 @@ test("1. All 29 card fxHints + 72 FX_REGISTRY entries resolve and all 53 PNG ass
   assert.equal(bgDim.height, 720);
 
   const spriteEntries = Object.entries(ASSET_PATHS.sprites);
-  assert.equal(spriteEntries.length, 23);
+  assert.equal(spriteEntries.length, 30);
   for (const [key, rel] of spriteEntries) {
     const dim = readPngHeader(rel);
     assert.ok(dim.width > 40 && dim.height > 20, `Sprite ${key} bad dimensions ${dim.width}x${dim.height}`);
   }
 
   const cardEntries = Object.entries(ASSET_PATHS.cards);
-  assert.equal(cardEntries.length, 29);
+  assert.equal(cardEntries.length, 36);
   for (const [key, rel] of cardEntries) {
     const dim = readPngHeader(rel);
     assert.equal(dim.width, 280, `Card ${key} width`);
@@ -151,9 +151,11 @@ test("3. GameRenderer (1280x720 + 480x270 pixelfx) evolves guns, spawns projecti
     state.pendingSpawns = [];
     state.enemies = [
       { id: 1, ...makeEnemyBlueprint("raptor", 1, 1, false), x: 100 },
-      { id: 2, ...makeEnemyBlueprint("trex", 1, 1, false), x: 120, windupTimer: 0.3 },
-      { id: 3, ...makeEnemyBlueprint("pterodactyl", 1, 1, false), x: 160 },
-      { id: 4, ...makeEnemyBlueprint("ankylosaurus", 1, 1, false), x: 205 },
+      { id: 2, ...makeEnemyBlueprint("spitter", 1, 1, false), x: 124 },
+      { id: 3, ...makeEnemyBlueprint("pachy", 1, 1, false), x: 140 },
+      { id: 4, ...makeEnemyBlueprint("trex", 1, 1, false), x: 155, windupTimer: 0.3 },
+      { id: 5, ...makeEnemyBlueprint("pterodactyl", 1, 1, false), x: 175 },
+      { id: 6, ...makeEnemyBlueprint("ankylosaurus", 1, 1, false), x: 205 },
     ];
     const firstCard = state.hand[0];
     if (firstCard) dispatchAction(state, { type: "PLAY_CARD", uid: firstCard.uid }, rng);

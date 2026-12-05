@@ -169,12 +169,14 @@ const C_HP_BAD = "#ff4242";
 const C_WHITE = "#ffffff";
 const C_BRASS = "#e8c452";
 const C_SHELL_RED = "#e84a40";
+const C_AWAKENED = "#5ef2ff";
 
 const TIER_RANK: Readonly<Record<Rarity, number>> = {
   common: 0,
   rare: 1,
   epic: 2,
   vip: 3,
+  awakened: 4,
 };
 
 const WEAPON_DISPLAY_NAMES: Readonly<Record<WeaponVisualId, string>> = {
@@ -209,6 +211,7 @@ function toVfx(v: number): number {
 }
 
 function tierHexColor(tier: Rarity): string {
+  if (tier === "awakened") return C_AWAKENED;
   if (tier === "vip") return C_GOLD;
   if (tier === "epic") return C_ARCANE;
   if (tier === "rare") return C_RARE;
@@ -676,13 +679,15 @@ export class GameRenderer {
     this.equippedWeapon.flashTimer = 0.65;
 
     if (changed) {
-      const label = resolvedTier === "vip"
-        ? `VIP ${WEAPON_DISPLAY_NAMES[resolvedId]}!`
-        : `NÂNG SÚNG: ${WEAPON_DISPLAY_NAMES[resolvedId]}!`;
+      const label = resolvedTier === "awakened"
+        ? `💎 THỨC TỈNH: ${WEAPON_DISPLAY_NAMES[resolvedId]}!`
+        : resolvedTier === "vip"
+          ? `VIP ${WEAPON_DISPLAY_NAMES[resolvedId]}!`
+          : `NÂNG SÚNG: ${WEAPON_DISPLAY_NAMES[resolvedId]}!`;
       this.fxPool.spawn("ui/level-up", {
         x: toVfx(heroSX),
         y: toVfx(heroFootY),
-        text: resolvedTier === "vip" ? "VIP GUN!" : "UPGRADE!",
+        text: resolvedTier === "awakened" ? "AWAKENED!" : resolvedTier === "vip" ? "VIP GUN!" : "UPGRADE!",
         priority: 4,
         speed: 2.0,
       });
@@ -698,7 +703,7 @@ export class GameRenderer {
     const gun = this.computeHeroGunTransform(state, tSpot.sx, tSpot.bodyY);
     const wid = this.equippedWeapon.id;
     const tier = this.equippedWeapon.tier;
-    const isVip = tier === "vip";
+    const isVip = tier === "vip" || tier === "awakened";
 
     this.attackPoseTimer = 0.14;
     this.recoilTimer = 0.08;
@@ -1021,6 +1026,18 @@ export class GameRenderer {
       if (WEAPON_IDS_SET.has(def.id)) {
         this.upgradeEquippedWeapon(def.id as WeaponVisualId, playedTier, heroPos.sx, heroPos.drawFootY);
         this.spawnWeaponShotVfx(def.id as WeaponVisualId, playedTier, state, sorted);
+      } else if (def.id === "w_marksman") {
+        this.upgradeEquippedWeapon("w_sniper", playedTier, heroPos.sx, heroPos.drawFootY);
+        const gun = this.computeHeroGunTransform(state, targetProj.sx, targetProj.bodyY);
+        this.spawnBeam(gun.muzzleX, gun.muzzleY, targetProj.sx + 20, targetProj.bodyY, 7, C_WHITE, "#5cf59b", 0.24);
+        this.fxPool.spawn("impacts/crit-hit", { x: toVfx(targetProj.sx), y: toVfx(targetProj.bodyY), speed: 1.35 });
+      } else if (def.id === "w_railgun") {
+        this.upgradeEquippedWeapon("w_sniper", playedTier, heroPos.sx, heroPos.drawFootY);
+        const gun = this.computeHeroGunTransform(state, targetProj.sx, targetProj.bodyY);
+        this.spawnBeam(gun.muzzleX, gun.muzzleY, RENDER_WIDTH - 24, targetProj.bodyY, 16, C_WHITE, C_AWAKENED, 0.38);
+        this.fxPool.spawn("arcane/arcane-beam", { x: toVfx(heroPos.sx + 160), y: toVfx(heroPos.muzzleYHint), speed: 1.25 });
+        this.fxPool.spawn("lightning/chain-lightning", { x: toVfx(targetProj.sx), y: toVfx(targetProj.floorY), speed: 1.25 });
+        this.triggerShake(0.28, 7);
       } else {
         this.fxPool.spawn(fxId, { x: toVfx(heroPos.sx + 48), y: toVfx(heroPos.drawFootY), speed: 2.1 });
       }
@@ -1100,6 +1117,29 @@ export class GameRenderer {
           prevY = ep.bodyY;
         }
         this.triggerShake(0.2, 5);
+      } else if (def.role === "arcane_homing") {
+        this.fxPool.spawn("arcane/spell-charge", { x: toVfx(heroPos.sx + 24), y: toVfx(heroPos.drawFootY), speed: 1.4 });
+        for (let i = 0; i < 3; i++) {
+          const ht = sorted[i % Math.max(1, sorted.length)];
+          const hp = ht ? this.enemyProjection(ht) : targetProj;
+          this.spawnProjectile({
+            kind: "plasma",
+            startX: heroPos.sx + 38,
+            startY: heroPos.muzzleYHint - 10 + i * 8,
+            targetX: hp.sx,
+            targetY: hp.bodyY,
+            targetEnemyId: ht?.id ?? 0,
+            speed: 1080,
+            arcHeight: i % 2 === 0 ? 34 : -26,
+            delay: i * 0.06,
+            colorCore: C_WHITE,
+            colorGlow: C_ARCANE,
+            trailLen: 72,
+            radius: 7.5,
+            impactFx: "arcane/mana-burst",
+            impactSpeed: 1.35,
+          });
+        }
       } else if (def.role === "spell_buff") {
         this.fxPool.spawn("arcane/rune-circle", { x: toVfx(heroPos.sx), y: toVfx(heroPos.drawFootY), ttl: 0.72, speed: 1.25 });
         this.fxPool.spawn("holy/blessing", { x: toVfx(heroPos.sx), y: toVfx(heroPos.drawFootY), ttl: 0.72, speed: 1.25 });
@@ -1141,12 +1181,13 @@ export class GameRenderer {
       const allyProj = lastAlly ? project25D(lastAlly.x, laneZFromId(lastAlly.id)) : project25D(state.hero.x + 18, 0.5);
       this.fxPool.spawn(fxId, { x: toVfx(allyProj.sx), y: toVfx(allyProj.floorY), speed: 1.8 });
       this.fxPool.spawn("spawn/respawn-beam", { x: toVfx(allyProj.sx), y: toVfx(allyProj.floorY), speed: 1.7 });
-      if (def.role === "summon_elite" || def.role === "summon_pair") {
+      if (def.role === "summon_mech" || def.role === "summon_elite" || def.role === "summon_pair") {
         this.fxPool.spawn("scifi/warp-in", { x: toVfx(allyProj.sx), y: toVfx(allyProj.floorY), speed: 1.8 });
+        if (def.role === "summon_mech") this.triggerShake(0.22, 5.5);
       } else if (def.role === "summon_repair") {
         this.fxPool.spawn("holy/heal-aoe", { x: toVfx(allyProj.sx), y: toVfx(allyProj.floorY), speed: 1.8 });
       }
-      this.addDecal("arcane", allyProj.sx, allyProj.floorY, 54, C_HP_OK, 0.6);
+      this.addDecal("arcane", allyProj.sx, allyProj.floorY, def.role === "summon_mech" ? 76 : 54, def.role === "summon_mech" ? C_GOLD : C_HP_OK, 0.6);
       return;
     }
 
@@ -1157,6 +1198,36 @@ export class GameRenderer {
     if (def.role === "build_wall") {
       this.fxPool.spawn("impacts/shield-block", { x: toVfx(wallCenter.sx), y: toVfx(wallCenter.floorY), speed: 2.0 });
       this.addDecal("defense", wallCenter.sx, wallCenter.floorY, 72, "#e0c878", 0.6);
+    } else if (def.role === "wall_ballista") {
+      for (let i = 0; i < 2; i++) {
+        const ht = sorted[i % Math.max(1, sorted.length)];
+        const hp = ht ? this.enemyProjection(ht) : targetProj;
+        this.spawnProjectile({
+          kind: "bullet",
+          startX: wallCenter.sx + 10,
+          startY: wallCenter.floorY - 72 + i * 10,
+          targetX: hp.sx,
+          targetY: hp.bodyY,
+          targetEnemyId: ht?.id ?? 0,
+          speed: 1420,
+          delay: i * 0.05,
+          colorCore: C_WHITE,
+          colorGlow: "#5cf59b",
+          trailLen: 82,
+          radius: 6,
+          impactFx: "impacts/crit-hit",
+          impactSpeed: 1.35,
+        });
+      }
+    } else if (def.role === "tesla_overload") {
+      this.fxPool.spawn("lightning/chain-lightning", { x: toVfx(wallCenter.sx + 40), y: toVfx(wallCenter.floorY - 40), speed: 1.35 });
+      for (const e of sorted.slice(0, 5)) {
+        const ep = this.enemyProjection(e);
+        this.spawnBeam(wallCenter.sx + 8, wallCenter.floorY - 90, ep.sx, ep.bodyY, 9, C_WHITE, C_VOLT, 0.34);
+        this.fxPool.spawn("lightning/zap-hit", { x: toVfx(ep.sx), y: toVfx(ep.bodyY), speed: 1.3 });
+      }
+      this.addDecal("lightning", wallCenter.sx + 80, wallCenter.floorY, 120, C_VOLT, 0.75);
+      this.triggerShake(0.32, 7.5);
     } else if (def.role === "base_shield") {
       const fortCenter = project25D(BASE_X, 0.55);
       this.fxPool.spawn("scifi/force-field", { x: toVfx(fortCenter.sx + 24), y: toVfx(fortCenter.floorY), ttl: 0.7, speed: 2.0 });
@@ -1196,9 +1267,16 @@ export class GameRenderer {
       return;
     }
 
-    const isElite = kind === "elite";
-    const startX = aPos.sx + (isElite ? 44 : 38);
-    const startY = aPos.floorY - (isElite ? 60 : 64);
+    const isMech = kind === "mech";
+    const isSniper = kind === "sniper";
+    const isElite = kind === "elite" || isMech;
+    const startX = aPos.sx + (isMech ? 48 : isElite ? 44 : 38);
+    const startY = aPos.floorY - (isMech ? 74 : isElite ? 60 : 64);
+    if (isSniper) {
+      this.spawnBeam(startX, startY, tSpot.sx, tSpot.bodyY, 6, C_WHITE, "#5cf59b", 0.22);
+      this.fxPool.spawn("impacts/crit-hit", { x: toVfx(tSpot.sx), y: toVfx(tSpot.bodyY), speed: 1.35 });
+      return;
+    }
     this.spawnProjectile({
       kind: isElite ? "plasma" : "bullet",
       startX,
@@ -1208,9 +1286,9 @@ export class GameRenderer {
       targetEnemyId: tSpot.id,
       speed: isElite ? 1320 : 1220,
       colorCore: C_WHITE,
-      colorGlow: isElite ? C_ICE : C_GOLD,
+      colorGlow: isMech ? C_FIRE : isElite ? C_ICE : C_GOLD,
       trailLen: isElite ? 56 : 46,
-      radius: isElite ? 5 : 3.5,
+      radius: isMech ? 6.5 : isElite ? 5 : 3.5,
       impactFx: isElite ? "lightning/zap-hit" : "impacts/hit-spark",
       impactSpeed: 1.35,
     });
@@ -1266,6 +1344,28 @@ export class GameRenderer {
       this.fxPool.spawn("impacts/ground-slam", { x: toVfx(strikeX), y: toVfx(eProj.floorY), speed: 1.15 });
       this.fxPool.spawn("impacts/crit-hit", { x: toVfx(strikeX), y: toVfx(strikeY), speed: 1.15 });
       this.triggerShake(0.24, isBoss ? 8 : 5.5);
+    } else if (kind === "pachy") {
+      this.spawnDinoStrike("ram", strikeX, eProj.floorY - 26, isBoss ? 1.5 : 1.18, 0.6);
+      this.fxPool.spawn("impacts/blunt-hit", { x: toVfx(strikeX), y: toVfx(eProj.floorY - 26), speed: 1.2 });
+      this.fxPool.spawn("explosions/dirt-explosion", { x: toVfx(strikeX), y: toVfx(eProj.floorY), speed: 1.15 });
+      this.triggerShake(0.22, 5.5);
+    } else if (kind === "spitter") {
+      this.spawnProjectile({
+        kind: "dino_spit",
+        startX: eProj.sx - 34,
+        startY: eProj.bodyY - 8,
+        targetX: targetKind === "base" ? 204 : wallMid.sx,
+        targetY: targetKind === "base" ? 364 : strikeY,
+        speed: 860,
+        arcHeight: 28,
+        colorCore: "#eeffc4",
+        colorGlow: "#72f542",
+        trailLen: 72,
+        radius: 10,
+        impactFx: "nature/acid-splash",
+        impactSpeed: 1.25,
+        impactDecal: { kind: "defense", maxRx: 48, color: "#72f542" },
+      });
     } else if (kind === "ankylosaurus") {
       this.spawnDinoStrike("ram", strikeX, eProj.floorY - 24, isBoss ? 1.45 : 1.14, 0.62);
       this.fxPool.spawn("explosions/dirt-explosion", { x: toVfx(strikeX), y: toVfx(eProj.floorY), speed: 1.15 });
@@ -1352,6 +1452,34 @@ export class GameRenderer {
             Number(d.damage ?? 5),
           );
           break;
+        case "HERO_SKILL_CAST": {
+          const sName = String(d.skillName ?? "KỸ NĂNG TƯỚNG");
+          this.fxPool.spawn("arcane/magic-circle-cast", { x: toVfx(heroPos.sx), y: toVfx(heroPos.drawFootY), speed: 1.25 });
+          this.fxPool.spawn("holy/holy-pillar", { x: toVfx(heroPos.sx + 20), y: toVfx(heroPos.drawFootY), speed: 1.2 });
+          this.fxPool.spawn("ui/level-up", { x: toVfx(heroPos.sx), y: toVfx(heroPos.drawFootY - 36), speed: 1.3 });
+          this.castTintTimer = 0.36;
+          this.castTintColor = C_GOLD;
+          this.triggerShake(0.28, 7.0);
+          this.addPopup(`⚡ ${sName.toUpperCase()}!`, heroPos.sx + 70, heroPos.drawFootY - 150, C_GOLD, 1.35, 25);
+          break;
+        }
+        case "COUNTER_HIT": {
+          const eid = Number(d.id ?? 0);
+          const cached = this.knownEnemies.get(eid);
+          const px = cached ? cached.sx : heroPos.sx + 260;
+          const py = cached ? cached.bodyY - 56 : heroPos.muzzleYHint - 42;
+          this.addPopup("🎯 NGẮM CHUẨN +45%!", px, py, "#5cf59b", 0.85, 18);
+          break;
+        }
+        case "ARMOR_BROKEN": {
+          const eid = Number(d.id ?? 0);
+          const cached = this.knownEnemies.get(eid);
+          const px = cached ? cached.sx : heroPos.sx + 240;
+          const py = cached ? cached.bodyY - 52 : heroPos.muzzleYHint - 40;
+          this.fxPool.spawn("impacts/crit-hit", { x: toVfx(px), y: toVfx(py + 28), speed: 1.25 });
+          this.addPopup("🔩 VỠ GIÁP!", px, py, C_FIRE, 1.05, 20);
+          break;
+        }
         case "COMBO_ELEMENT":
           this.fxPool.spawn("pickups/collect-burst", { x: toVfx(heroPos.sx + 32), y: toVfx(heroPos.drawFootY - 48), speed: 2.0 });
           this.addPopup("COMBO HỆ +25%!", heroPos.sx + 46, heroPos.drawFootY - 115, C_ARCANE, 1.0, 20);
@@ -1364,7 +1492,7 @@ export class GameRenderer {
           const defId = String(d.defId ?? "");
           const newTier = (String(d.newTier ?? "rare") as Rarity);
           const mergeColor = tierHexColor(newTier);
-          const maxLife = newTier === "vip" ? 1.65 : newTier === "epic" ? 1.25 : 0.95;
+          const maxLife = newTier === "awakened" ? 2.0 : newTier === "vip" ? 1.65 : newTier === "epic" ? 1.25 : 0.95;
           if (this.mergeCelebrations.length >= 6) this.mergeCelebrations.shift();
           this.mergeCelebrations.push({
             x: heroPos.sx + 20,
@@ -1376,7 +1504,16 @@ export class GameRenderer {
             maxLife,
           });
 
-          if (newTier === "vip") {
+          if (newTier === "awakened") {
+            this.fxPool.spawn("holy/holy-pillar", { x: toVfx(heroPos.sx + 16), y: toVfx(heroPos.drawFootY), speed: 1.0 });
+            this.fxPool.spawn("arcane/magic-circle-cast", { x: toVfx(heroPos.sx + 16), y: toVfx(heroPos.drawFootY), speed: 1.05 });
+            this.fxPool.spawn("lightning/chain-lightning", { x: toVfx(heroPos.sx + 24), y: toVfx(heroPos.drawFootY - 24), speed: 1.1 });
+            this.fxPool.spawn("ui/quest-complete", { x: toVfx(heroPos.sx + 16), y: toVfx(heroPos.drawFootY - 64), speed: 1.05 });
+            this.castTintTimer = 0.55;
+            this.castTintColor = C_AWAKENED;
+            this.triggerShake(0.4, 9.0);
+            this.addPopup("💎 THỨC TỈNH THẦN KHÍ CẤP 5!", heroPos.sx + 88, heroPos.drawFootY - 160, C_AWAKENED, 1.75, 27);
+          } else if (newTier === "vip") {
             this.fxPool.spawn("holy/holy-pillar", { x: toVfx(heroPos.sx + 16), y: toVfx(heroPos.drawFootY), speed: 1.05 });
             this.fxPool.spawn("ui/quest-complete", { x: toVfx(heroPos.sx + 16), y: toVfx(heroPos.drawFootY - 60), speed: 1.1 });
             this.fxPool.spawn("fire/fire-ring", { x: toVfx(heroPos.sx + 16), y: toVfx(heroPos.drawFootY), speed: 1.15 });
@@ -1401,6 +1538,8 @@ export class GameRenderer {
 
           if (WEAPON_IDS_SET.has(defId)) {
             this.upgradeEquippedWeapon(defId as WeaponVisualId, newTier, heroPos.sx, heroPos.drawFootY);
+          } else if (defId === "w_marksman" || defId === "w_railgun") {
+            this.upgradeEquippedWeapon("w_sniper", newTier, heroPos.sx, heroPos.drawFootY);
           } else {
             this.upgradeEquippedWeapon(null, newTier, heroPos.sx, heroPos.drawFootY);
           }
@@ -2440,7 +2579,9 @@ export class GameRenderer {
     // Allies with shooting recoil / shield slam / wrench swing
     for (const a of state.allies) {
       const { sx, floorY } = project25D(a.x, laneZFromId(a.id));
-      const key = `ally_${a.kind}` as SpriteAssetKey;
+      const key = (
+        a.kind === "sniper" ? "ally_rifleman" : a.kind === "mech" ? "ally_elite" : `ally_${a.kind}`
+      ) as SpriteAssetKey;
       const bob = Math.sin(this.animClock * 5 + a.id) * 2.5;
       const actAnim = this.allyActionAnims.get(a.id);
       let actOffX = 0;
@@ -2459,26 +2600,27 @@ export class GameRenderer {
       drawables.push({
         sortY: floorY,
         draw: () => {
-          const targetH = a.kind === "elite" ? 118 : 108;
-          this.drawShadow(ctx, sx, floorY, 24, 8, 0.44);
+          const targetH = a.kind === "mech" ? 142 : a.kind === "elite" ? 118 : 108;
+          this.drawShadow(ctx, sx, floorY, a.kind === "mech" ? 34 : 24, a.kind === "mech" ? 11 : 8, 0.44);
           this.drawSpriteImage(ctx, assets.getSprite(key), sx, floorY + 6, targetH, {
             offsetX: actOffX,
             offsetY: bob,
             tilt: actTilt,
             flashWhite: (this.allyHitFlash.get(a.id) ?? 0) > 0,
+            tintCol: a.kind === "mech" ? "#ffbe3b" : a.kind === "sniper" ? "#5cf59b" : undefined,
           });
-          if (actAnim && (actAnim.kind === "rifleman" || actAnim.kind === "elite") && actAnim.t > actAnim.dur * 0.55) {
-            const isElite = actAnim.kind === "elite";
+          if (actAnim && (actAnim.kind === "rifleman" || actAnim.kind === "sniper" || actAnim.kind === "elite" || actAnim.kind === "mech") && actAnim.t > actAnim.dur * 0.55) {
+            const isElite = actAnim.kind === "elite" || actAnim.kind === "mech";
             this.drawMuzzleStar(
               ctx,
               sx + actOffX + (isElite ? 44 : 38),
-              floorY - (isElite ? 60 : 64),
+              floorY - (a.kind === "mech" ? 74 : isElite ? 60 : 64),
               0,
-              isElite ? C_ICE : C_GOLD,
-              0.72,
+              a.kind === "mech" ? C_FIRE : a.kind === "sniper" ? "#5cf59b" : isElite ? C_ICE : C_GOLD,
+              a.kind === "mech" ? 0.92 : 0.72,
             );
           }
-          this.drawHpBar(ctx, sx, floorY - targetH - 6, 46, a.hp / Math.max(1, a.maxHp), C_HP_OK);
+          this.drawHpBar(ctx, sx, floorY - targetH - 6, a.kind === "mech" ? 56 : 46, a.hp / Math.max(1, a.maxHp), a.kind === "mech" ? C_GOLD : C_HP_OK);
         },
       });
     }
@@ -2498,9 +2640,9 @@ export class GameRenderer {
         const heroTilt = this.meleePoseTimer > 0 ? 0.14 : this.attackPoseTimer > 0 ? -0.04 : 0;
         const wTier = this.equippedWeapon.tier;
 
-        if (wTier === "epic" || wTier === "vip" || this.equippedWeapon.flashTimer > 0) {
+        if (wTier === "awakened" || wTier === "epic" || wTier === "vip" || this.equippedWeapon.flashTimer > 0) {
           ctx.save();
-          ctx.globalAlpha = 0.28;
+          ctx.globalAlpha = wTier === "awakened" ? 0.36 : 0.28;
           ctx.fillStyle = this.equippedWeapon.flashTimer > 0 ? C_WHITE : tierHexColor(wTier);
           ctx.beginPath();
           ctx.arc(heroPos.sx + gun.meleeLunge, heroPos.drawFootY - gun.heroH * 0.52, gun.heroH * 0.48, 0, Math.PI * 2);
@@ -2508,7 +2650,25 @@ export class GameRenderer {
           ctx.restore();
         }
 
-        this.drawSpriteImage(ctx, assets.getSprite("hero"), heroPos.sx, heroPos.drawFootY + 6, gun.heroH, {
+        if (state.hero.tempWaveTimer > 0) {
+          ctx.save();
+          ctx.strokeStyle = C_GOLD;
+          ctx.lineWidth = 3;
+          ctx.globalAlpha = 0.55 + 0.25 * Math.sin(this.animClock * 10);
+          ctx.beginPath();
+          ctx.ellipse(heroPos.sx, heroPos.drawFootY + 2, 34, 12, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const heroSpriteKey: SpriteAssetKey = state.hero.heroId === "brawler"
+          ? "hero_brawler"
+          : state.hero.heroId === "mage"
+            ? "hero_mage"
+            : state.hero.heroId === "commander"
+              ? "hero_commander"
+              : "hero";
+        this.drawSpriteImage(ctx, assets.getSprite(heroSpriteKey), heroPos.sx, heroPos.drawFootY + 6, gun.heroH, {
           offsetX: gun.meleeLunge,
           offsetY: gun.runBob,
           tilt: heroTilt,
@@ -2526,9 +2686,9 @@ export class GameRenderer {
             gun.handY - Math.sin(gun.angle) * gun.recoilPx,
           );
           ctx.rotate(gun.angle);
-          if (wTier === "vip" || wTier === "epic") {
+          if (wTier === "awakened" || wTier === "vip" || wTier === "epic") {
             ctx.shadowColor = tierHexColor(wTier);
-            ctx.shadowBlur = 10;
+            ctx.shadowBlur = wTier === "awakened" ? 14 : 10;
           }
           ctx.drawImage(weapImg, -drawW * 0.18, -gun.wHeight * 0.55, drawW, gun.wHeight);
           ctx.restore();
@@ -2562,16 +2722,30 @@ export class GameRenderer {
         draw: () => {
           const baseKey: SpriteAssetKey = e.kind === "raptor"
             ? "raptor"
-            : e.kind === "trex"
-              ? "trex"
-              : e.kind === "pterodactyl"
-                ? "ptero"
-                : "anky";
+            : e.kind === "spitter"
+              ? "spitter"
+              : e.kind === "pachy"
+                ? "pachy"
+                : e.kind === "trex"
+                  ? "trex"
+                  : e.kind === "pterodactyl"
+                    ? "ptero"
+                    : "anky";
           const atkKey: SpriteAssetKey = `${baseKey}_atk` as SpriteAssetKey;
-          const baseH = e.kind === "trex" ? 185 : e.kind === "ankylosaurus" ? 114 : e.kind === "pterodactyl" ? 116 : 96;
+          const baseH = e.kind === "trex"
+            ? 185
+            : e.kind === "ankylosaurus"
+              ? 114
+              : e.kind === "pterodactyl"
+                ? 116
+                : e.kind === "pachy"
+                  ? 108
+                  : e.kind === "spitter"
+                    ? 102
+                    : 96;
           const targetH = e.isBoss ? Math.round(baseH * 1.28) : baseH;
 
-          const shadowRx = e.kind === "trex" ? (e.isBoss ? 72 : 56) : e.kind === "ankylosaurus" ? 44 : 28;
+          const shadowRx = e.kind === "trex" ? (e.isBoss ? 72 : 56) : e.kind === "ankylosaurus" || e.kind === "pachy" ? 44 : 28;
           this.drawShadow(ctx, proj.sx, proj.floorY, shadowRx, Math.round(shadowRx * 0.28), e.flying ? 0.34 : 0.46);
 
           const isFlashing = (this.enemyHitFlash.get(e.id) ?? 0) > 0;
@@ -2603,7 +2777,15 @@ export class GameRenderer {
           const atk = this.enemyAttackAnims.get(e.id);
           if (atk) {
             const u = 1 - atk.t / atk.dur;
-            const maxLunge = atk.kind === "trex" ? 44 : atk.kind === "ankylosaurus" ? 36 : atk.kind === "raptor" ? 36 : 30;
+            const maxLunge = atk.kind === "trex"
+              ? 44
+              : atk.kind === "pachy"
+                ? 42
+                : atk.kind === "ankylosaurus" || atk.kind === "raptor"
+                  ? 36
+                  : atk.kind === "spitter"
+                    ? 20
+                    : 30;
             if (u < 0.16) {
               const a = u / 0.16;
               lungeX += 12 * a;
@@ -2690,8 +2872,40 @@ export class GameRenderer {
           }
 
           const hpRatio = e.hp / Math.max(1, e.maxHp);
-          const barW = e.isBoss ? 86 : e.kind === "trex" ? 72 : e.kind === "ankylosaurus" ? 60 : 44;
+          const barW = e.isBoss ? 86 : e.kind === "trex" ? 72 : e.kind === "ankylosaurus" || e.kind === "pachy" ? 60 : 44;
           this.drawHpBar(ctx, proj.sx + lungeX, proj.footY - targetH - 6, barW, hpRatio, e.isBoss ? C_GOLD : C_HP_BAD);
+
+          if (e.armorBrokenTimer > 0) {
+            ctx.save();
+            ctx.font = "bold 12px 'Segoe UI', system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = "#0e0b16";
+            ctx.fillStyle = C_FIRE;
+            ctx.strokeText("🔓 VỠ GIÁP", proj.sx + lungeX, proj.footY - targetH - 12);
+            ctx.fillText("🔓 VỠ GIÁP", proj.sx + lungeX, proj.footY - targetH - 12);
+            ctx.restore();
+          } else if (e.armorPhysical < 1) {
+            ctx.save();
+            ctx.font = "bold 11px 'Segoe UI', system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = "#0e0b16";
+            ctx.fillStyle = "#c8d0e0";
+            ctx.strokeText("🛡️ GIÁP", proj.sx + lungeX, proj.footY - targetH - 12);
+            ctx.fillText("🛡️ GIÁP", proj.sx + lungeX, proj.footY - targetH - 12);
+            ctx.restore();
+          } else if (e.evasion > 0 && (e.kind === "spitter" || e.kind === "pterodactyl")) {
+            ctx.save();
+            ctx.font = "bold 11px 'Segoe UI', system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = "#0e0b16";
+            ctx.fillStyle = "#5cf59b";
+            ctx.strokeText("⚡ NHANH", proj.sx + lungeX, proj.footY - targetH - 12);
+            ctx.fillText("⚡ NHANH", proj.sx + lungeX, proj.footY - targetH - 12);
+            ctx.restore();
+          }
         },
       });
     }
